@@ -173,7 +173,7 @@ private struct ScriptWindow: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if fileURL == nil {
+            if fileURL == nil && (document.recoveredWorkspace || document.importedTitle != nil) {
                 HStack {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(document.recoveredWorkspace ? "Save this workspace as a Pica document" : "Save your Pica workspace")

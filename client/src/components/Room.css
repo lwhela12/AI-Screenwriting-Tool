@@ -296,8 +296,81 @@
   margin: 0 0 8px;
 }
 
-.room-bubble p:last-child {
+.room-bubble p:last-child,
+.room-markdown > :last-child {
   margin-bottom: 0;
+}
+
+.room-markdown h3,
+.room-markdown h4 {
+  margin: 12px 0 6px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--ink);
+}
+
+.room-markdown h3:first-child,
+.room-markdown h4:first-child {
+  margin-top: 0;
+}
+
+.room-markdown .room-md-h1 {
+  font-size: 15.5px;
+}
+
+.room-markdown .room-md-h2 {
+  font-size: 14.5px;
+}
+
+.room-markdown .room-md-h3,
+.room-markdown .room-md-h4 {
+  font-size: 13.5px;
+}
+
+.room-markdown .room-md-list {
+  margin: 0 0 8px;
+  padding-left: 20px;
+}
+
+.room-markdown .room-md-list li {
+  margin: 2px 0;
+}
+
+.room-markdown .room-md-quote {
+  margin: 8px 0;
+  padding: 4px 10px;
+  border-left: 2px solid var(--accent);
+  color: var(--muted);
+}
+
+.room-markdown .room-md-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--chrome-border);
+}
+
+.room-markdown .room-md-pre {
+  margin: 8px 0;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--chrome-border);
+  overflow-x: auto;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.room-markdown .room-md-hr {
+  border: none;
+  border-top: 1px solid var(--line);
+  margin: 10px 0;
+}
+
+.room-markdown a {
+  color: var(--accent);
+  text-decoration: underline;
 }
 
 .room-thinking {

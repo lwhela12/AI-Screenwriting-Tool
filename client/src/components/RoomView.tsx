@@ -11,6 +11,7 @@ import { requestAI, openHostSettings } from '../host';
 import { useCloudAvailability, useAIAvailability } from '../ai';
 import { SparkleIcon, PlusIcon, SidebarIcon, ChevronDownIcon, ArrowUpIcon } from '../icons';
 import { Popover, MenuItem } from './Popover';
+import { MarkdownProse } from './MarkdownProse';
 import './Room.css';
 
 interface RoomViewProps {
@@ -36,17 +37,20 @@ interface RoomViewProps {
   onShowBoardWindow?: () => void;
 }
 
-/** Plain prose with paragraph breaks; the room writes no markup. */
-const Prose: React.FC<{ text: string }> = ({ text }) => (
-  <>
-    {text
-      .split(/\n{2,}/)
-      .filter(p => p.trim())
-      .map((p, i) => (
-        <p key={i}>{p.trim()}</p>
-      ))}
-  </>
-);
+/** Render Markdown in room replies (plain paragraphs for writer messages). */
+const Prose: React.FC<{ text: string; markdown?: boolean }> = ({ text, markdown = true }) =>
+  markdown ? (
+    <MarkdownProse text={text} />
+  ) : (
+    <>
+      {text
+        .split(/\n{2,}/)
+        .filter(p => p.trim())
+        .map((p, i) => (
+          <p key={i}>{p.trim()}</p>
+        ))}
+    </>
+  );
 
 const HISTORY_KEY = 'ui.roomHistory';
 const BOARD_WIDTH_KEY = 'ui.roomBoardWidth';
@@ -548,7 +552,7 @@ export const RoomView: React.FC<RoomViewProps> = ({ view, state, title, data, on
             return (
               <div key={m.id} className={`room-message by-${m.role}`}>
                 <div className="room-bubble">
-                  <Prose text={parsed ? parsed.prose : m.text} />
+                  <Prose text={parsed ? parsed.prose : m.text} markdown={m.role === 'room'} />
                   {count > 0 && (
                     <div className="room-proposed">
                       {count} {count === 1 ? 'proposal' : 'proposals'} →

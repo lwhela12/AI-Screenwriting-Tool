@@ -94,8 +94,15 @@ struct AISettingsView: View {
     }
 
     private func saveKey() {
+        let trimmed = key.trimmingCharacters(in: .whitespaces)
         if CloudModel.saveKey(key) {
-            status = key.trimmingCharacters(in: .whitespaces).isEmpty ? "Key removed." : "Key saved to your Keychain."
+            if trimmed.isEmpty {
+                CloudModel.clearAccountConsent(provider: "gemini")
+                status = "Key removed."
+            } else {
+                CloudModel.recordAccountConsent(provider: "gemini")
+                status = "Key saved to your Keychain."
+            }
         } else {
             status = "The key could not be saved to the Keychain."
         }

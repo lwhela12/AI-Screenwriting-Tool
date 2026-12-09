@@ -44,6 +44,21 @@ final class BetaReadinessTests: XCTestCase {
         XCTAssertTrue(CloudModel.hasSessionConsent(for: copy.sessionKey))
     }
 
+    @MainActor
+    func testAccountConsentIsScopedByProviderAndEmail() {
+        let service = "https://pica.example.com"
+        let email = "tester-\(UUID().uuidString)@example.com"
+        defer { CloudModel.clearAccountConsent(provider: "pica", serviceURL: service, email: email) }
+
+        XCTAssertFalse(CloudModel.hasAccountConsent(provider: "pica", serviceURL: service, email: email))
+        CloudModel.recordAccountConsent(provider: "pica", serviceURL: service, email: email)
+        XCTAssertTrue(CloudModel.hasAccountConsent(provider: "pica", serviceURL: service, email: email))
+        XCTAssertFalse(CloudModel.hasAccountConsent(provider: "pica", serviceURL: service, email: "other@example.com"))
+
+        CloudModel.clearAccountConsent(provider: "pica", serviceURL: service, email: email)
+        XCTAssertFalse(CloudModel.hasAccountConsent(provider: "pica", serviceURL: service, email: email))
+    }
+
     func testSparkleUpdaterRequiresDistributionFlagHTTPSFeedAndPublicKey() {
         XCTAssertFalse(Updates.isConfigured(info: [:]))
         XCTAssertFalse(Updates.isConfigured(info: [

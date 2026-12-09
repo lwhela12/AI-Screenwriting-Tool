@@ -6,6 +6,7 @@ struct ManagedAISettingsView: View {
     @State private var email = ""
     @State private var code = ""
     @State private var codeSent = false
+    @State private var consentAccepted = false
     @State private var signedIn = ManagedAIState.signedIn
     @State private var account = ManagedAIState.account
     @State private var offers = ManagedAIOffers.empty
@@ -67,8 +68,12 @@ struct ManagedAISettingsView: View {
                 Spacer()
                 Button("Sign out") {
                     perform {
+                        let previousEmail = account?.email ?? ""
                         await ManagedAIClient.shared.signOut()
-                        account = nil; signedIn = false; code = ""; codeSent = false
+                        if !previousEmail.isEmpty {
+                            CloudModel.clearAccountConsent(provider: "pica", email: previousEmail)
+                        }
+                        account = nil; signedIn = false; code = ""; codeSent = false; consentAccepted = false
                         status = "Signed out. Signing out does not cancel a paid subscription."
                     }
                 }
@@ -91,6 +96,10 @@ struct ManagedAISettingsView: View {
                     .textContentType(.oneTimeCode)
                 Text("Enter the code sent to your email. Check your spam folder if it has not arrived.")
                     .font(.callout).foregroundStyle(.secondary)
+                Toggle(isOn: $consentAccepted) {
+                    Text("I understand that when I use cloud smart features (Writers' Room and continuity reports), the script and story context they need are sent to \(CloudModel.managedProviderName) through Pica and use Pica credits. Local editing and on-device features never leave this Mac.")
+                        .font(.callout)
+                }
             }
             HStack {
                 Button(codeSent ? "Send another code" : "Email me a code") {
@@ -106,10 +115,12 @@ struct ManagedAISettingsView: View {
                         perform {
                             try await ManagedAIClient.shared.verifyCode(email: email, code: code)
                             signedIn = true; code = ""
-                            account = try await ManagedAIClient.shared.account()
+                            let loaded = try await ManagedAIClient.shared.account()
+                            account = loaded
+                            CloudModel.recordAccountConsent(provider: "pica", email: loaded.email)
                         }
                     }
-                    .disabled(code.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .disabled(code.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !consentAccepted)
                 }
             }
         }

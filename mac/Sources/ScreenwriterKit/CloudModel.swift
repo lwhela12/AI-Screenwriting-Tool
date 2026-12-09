@@ -139,6 +139,29 @@ public enum CloudModel {
         provider == "pica" ? "cloud.pica-consent.\(serviceURL).\(email).\(documentKey)" : Keys.consent(for: documentKey)
     }
 
+    public static func accountConsentIdentifier(provider: String = provider, serviceURL: String = ManagedAIConfiguration.serviceURL?.absoluteString ?? "", email: String = ManagedAIState.account?.email ?? "") -> String {
+        provider == "pica" ? "cloud.pica-account-consent.\(serviceURL).\(email.lowercased())" : "cloud.gemini-account-consent"
+    }
+
+    @MainActor
+    public static func hasAccountConsent(provider: String = provider, serviceURL: String = ManagedAIConfiguration.serviceURL?.absoluteString ?? "", email: String = ManagedAIState.account?.email ?? "") -> Bool {
+        if provider == "pica" && email.isEmpty { return false }
+        let key = accountConsentIdentifier(provider: provider, serviceURL: serviceURL, email: email)
+        return UserDefaults.standard.bool(forKey: key)
+    }
+
+    @MainActor
+    public static func recordAccountConsent(provider: String = provider, serviceURL: String = ManagedAIConfiguration.serviceURL?.absoluteString ?? "", email: String = ManagedAIState.account?.email ?? "") {
+        let key = accountConsentIdentifier(provider: provider, serviceURL: serviceURL, email: email)
+        UserDefaults.standard.set(true, forKey: key)
+    }
+
+    @MainActor
+    public static func clearAccountConsent(provider: String = provider, serviceURL: String = ManagedAIConfiguration.serviceURL?.absoluteString ?? "", email: String = ManagedAIState.account?.email ?? "") {
+        let key = accountConsentIdentifier(provider: provider, serviceURL: serviceURL, email: email)
+        UserDefaults.standard.removeObject(forKey: key)
+    }
+
     @MainActor
     public static func hasSessionConsent(for documentKey: String?) -> Bool {
         guard let documentKey else { return false }
@@ -162,26 +185,23 @@ public enum CloudModel {
         sessionConsents.removeAll()
     }
 
-    /// Ask once per document before its text leaves the Mac.
+    /// Ask once per account (during setup, or as a one-time fallback for accounts signed in earlier)
+    /// before script text leaves the Mac.
     @MainActor
     public static func confirmSending(documentKey: String?, title: String) -> Bool {
-        // A previous direct-to-Google consent never authorizes sharing through Pica's service.
-        if hasSessionConsent(for: documentKey) { return true }
-        let isSavedFile = documentKey.map { !$0.hasPrefix("unsaved-") } ?? false
+        // Account-level consent captured during account setup avoids interrupting the first message in each script.
+        if hasAccountConsent() || hasSessionConsent(for: documentKey) { return true }
         let alert = NSAlert()
-        alert.messageText = provider == "pica" ? "Use a Pica smart feature for “\(title)”?" : "Send “\(title)” to Google Gemini?"
+        alert.messageText = provider == "pica" ? "Enable Pica smart features?" : "Send “\(title)” to Google Gemini?"
         alert.informativeText = provider == "pica"
-            ? "The text selected for this smart feature, including the script and story context it needs, is sent to \(managedProviderName) through Pica. This uses Pica credits. Your document stays on your Mac; on-device features send nothing."
+            ? "When you use cloud smart features, the script and story context they need are sent to \(managedProviderName) through Pica and use Pica credits. Your documents stay on your Mac; on-device features send nothing."
             : "The whole script is sent to Google with your API key so the model can read it. Google's API terms apply. Nothing is sent for the on-device features."
-        alert.addButton(withTitle: "Send")
+        alert.addButton(withTitle: "Continue")
         alert.addButton(withTitle: "Cancel")
-        if isSavedFile {
-            alert.showsSuppressionButton = true
-            alert.suppressionButton?.title = "Don't ask again for this script"
-        }
         let response = alert.runModal()
         guard response == .alertFirstButtonReturn else { return false }
-        recordConsent(for: documentKey, persistAcrossLaunches: alert.suppressionButton?.state == .on)
+        recordAccountConsent()
+        recordConsent(for: documentKey, persistAcrossLaunches: true)
         return true
     }
 }
