@@ -192,10 +192,12 @@ export class AnthropicProvider implements AIProvider {
       headers: { "Metadata-Flavor": "Google" },
     });
     if (!metadataResponse.ok) {
+      console.error(`[anthropic] stage=gcp_metadata status=${metadataResponse.status}`);
       throw new AppError(502, "ai_unavailable", "Pica is temporarily unavailable.", 0);
     }
     const jwt = (await metadataResponse.text()).trim();
     if (!jwt) {
+      console.error("[anthropic] stage=gcp_metadata error=empty_jwt");
       throw new AppError(502, "ai_unavailable", "Pica is temporarily unavailable.", 0);
     }
 
@@ -213,6 +215,8 @@ export class AnthropicProvider implements AIProvider {
       }),
     });
     if (!tokenResponse.ok) {
+      const detail = await safeAnthropicErrorDetail(tokenResponse);
+      console.error(`[anthropic] stage=wif_exchange status=${tokenResponse.status} detail=${detail}`);
       throw new AppError(502, "ai_unavailable", "Pica is temporarily unavailable.", 0);
     }
     const data = (await tokenResponse.json()) as { access_token?: unknown; expires_in?: unknown };
@@ -248,7 +252,6 @@ export class AnthropicProvider implements AIProvider {
   ): Promise<UsageMetadata> {
     const deadline = AbortSignal.timeout(this.timeoutMs);
     const signal = AbortSignal.any([clientSignal, deadline]);
-    const useThinking = !request.json && this.maxThinkingTokens >= MIN_THINKING_BUDGET;
     const systemText = request.json
       ? `${request.instructions}\n\nRespond with valid JSON only. Do not wrap the JSON in markdown code fences or include any text outside the JSON.`
       : request.instructions;
@@ -256,12 +259,10 @@ export class AnthropicProvider implements AIProvider {
     const payload: Record<string, unknown> = {
       model: this.model,
       stream: true,
-      max_tokens: useThinking ? this.maxOutputTokens + this.maxThinkingTokens : this.maxOutputTokens,
+      max_tokens: this.maxOutputTokens + (this.maxThinkingTokens >= MIN_THINKING_BUDGET ? this.maxThinkingTokens : 0),
       system: [{ type: "text", text: systemText, cache_control: { type: "ephemeral" } }],
       messages: buildAnthropicMessages(request.turns),
-      ...(useThinking
-        ? { thinking: { type: "enabled", budget_tokens: this.maxThinkingTokens } }
-        : { temperature: request.json ? 0.3 : 0.8 }),
+      output_config: { effort: request.json ? "low" : "medium" },
     };
 
     let response: Response;
@@ -282,6 +283,8 @@ export class AnthropicProvider implements AIProvider {
       throw unavailable(deadline.aborted, "ai_unavailable", clientSignal.aborted ? undefined : 0);
     }
     if (!response.ok || !response.body) {
+      const detail = await safeAnthropicErrorDetail(response);
+      console.error(`[anthropic] stage=messages status=${response.status} model=${this.model} detail=${detail}`);
       throw new AppError(502, "ai_unavailable", "Pica is temporarily unavailable.", 0);
     }
 
@@ -395,4 +398,21 @@ function unavailable(timedOut: boolean, code = "ai_unavailable", actualCredits?:
     timedOut ? "Pica took too long to respond." : "Pica is temporarily unavailable.",
     actualCredits,
   );
+}
+
+/** Extract only error type/code/message from an Anthropic JSON error body (never secrets or prompts). */
+async function safeAnthropicErrorDetail(response: Response): Promise<string> {
+  try {
+    const body = (await response.json()) as {
+      error?: string | { type?: string; message?: string };
+      error_description?: string;
+    };
+    if (typeof body.error === "string") {
+      return `${body.error}${body.error_description ? `: ${body.error_description.slice(0, 200)}` : ""}`;
+    }
+    if (body.error && typeof body.error === "object") {
+      return `${body.error.type ?? "unknown"}: ${(body.error.message ?? "").slice(0, 200)}`;
+    }
+  } catch { /* non-JSON error body */ }
+  return "non_json";
 }

@@ -128,7 +128,8 @@ describe("AnthropicProvider streaming", () => {
     expect(capturedHeaders?.["anthropic-version"]).toBe("2026-10-21");
     expect(capturedBody?.model).toBe("claude-opus-5-5");
     expect(capturedBody?.max_tokens).toBe(6144);
-    expect(capturedBody?.thinking).toEqual({ type: "enabled", budget_tokens: 2048 });
+    expect(capturedBody?.thinking).toBeUndefined();
+    expect(capturedBody?.output_config).toEqual({ effort: "medium" });
     expect(capturedBody?.temperature).toBeUndefined();
     expect(capturedBody?.system).toEqual([
       { type: "text", text: "You are a story editor.", cache_control: { type: "ephemeral" } },
@@ -172,8 +173,9 @@ describe("AnthropicProvider streaming", () => {
 
     expect(chunks.join("")).toBe('{"ok":true}');
     expect(capturedBody?.thinking).toBeUndefined();
-    expect(capturedBody?.temperature).toBe(0.3);
-    expect(capturedBody?.max_tokens).toBe(4096);
+    expect(capturedBody?.output_config).toEqual({ effort: "low" });
+    expect(capturedBody?.temperature).toBeUndefined();
+    expect(capturedBody?.max_tokens).toBe(6144);
     expect(JSON.stringify(capturedBody?.system)).toContain("Respond with valid JSON only");
   });
 
