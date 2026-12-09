@@ -15,6 +15,8 @@ const SAFETY_SETTINGS = [
 ].map((category) => ({ category, threshold: "BLOCK_NONE" }));
 
 export class GeminiProvider implements AIProvider {
+  readonly providerName = "gemini";
+
   constructor(
     private readonly apiKey: string,
     private readonly model: string,

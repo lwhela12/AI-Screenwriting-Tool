@@ -19,13 +19,25 @@ export interface UsageMetadata {
   candidatesTokenCount?: number;
   thoughtsTokenCount?: number;
   cachedContentTokenCount?: number;
+  cacheCreationTokenCount?: number;
+}
+
+export interface UsageTelemetry {
+  provider: string;
+  model: string;
+  inputTokens?: number;
+  cacheWriteTokens?: number;
+  cacheReadTokens?: number;
+  outputTokens?: number;
+  estimatedCostMicrodollars?: number;
+  errorCode?: string;
 }
 
 export interface UsageStore {
   account(identity: Identity): Promise<AccountSnapshot>;
   reserve(identity: Identity, requestId: string, credits: number): Promise<void>;
-  reconcile(identity: Identity, requestId: string, actualCredits: number): Promise<void>;
-  cancelReservation?(identity: Identity, requestId: string): Promise<void>;
+  reconcile(identity: Identity, requestId: string, actualCredits: number, telemetry?: UsageTelemetry): Promise<void>;
+  cancelReservation?(identity: Identity, requestId: string, telemetry?: UsageTelemetry): Promise<void>;
   release?(identity: Identity, requestId: string): Promise<void>;
   processCreditPurchase?(event: VerifiedBillingEvent, load: () => Promise<CreditPurchase | null>): Promise<void>;
   stripeCustomer(identity: Identity): Promise<string | null>;
@@ -85,11 +97,15 @@ export interface CanonicalSubscription {
 }
 
 export interface AIProvider {
+  readonly providerName?: string;
   stream(
     request: { instructions: string; turns: Array<{ role: "user" | "model"; text: string }>; json: boolean },
     signal: AbortSignal,
     onDelta: (text: string) => void,
   ): Promise<UsageMetadata>;
+  creditsForUsage?(usage: UsageMetadata): number;
+  reservationCredits?(request: { instructions: string; turns: Array<{ text: string }> }): number;
+  costMicrodollars?(usage: UsageMetadata): number;
 }
 
 export interface CreditPurchase { paymentIntentId: string; customerId: string; priceId: string; credits: number; refundedCredits: number }

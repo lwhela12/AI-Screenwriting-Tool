@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { Pool, type PoolClient } from "pg";
 import { legacyCatalog, publicOffers, type Catalog } from "./plans.js";
-import type { AccountSnapshot, CanonicalSubscription, CreditPurchase, VerifiedBillingEvent, Identity, UsageStore } from "./types.js";
+import type { AccountSnapshot, CanonicalSubscription, CreditPurchase, VerifiedBillingEvent, Identity, UsageStore, UsageTelemetry } from "./types.js";
 import { AppError } from "./errors.js";
 import { databasePoolOptions } from "./database.js";
 
@@ -130,7 +130,7 @@ export class PostgresUsageStore implements UsageStore {
     });
   }
 
-  async reconcile(identity: Identity, requestId: string, actualCredits: number): Promise<void> {
+  async reconcile(identity: Identity, requestId: string, actualCredits: number, telemetry?: UsageTelemetry): Promise<void> {
     if (!Number.isSafeInteger(actualCredits) || actualCredits<1) throw new Error('Invalid charge');
     await this.transaction(async (client) => {
       await client.query('SELECT id FROM app_users WHERE id=$1 FOR UPDATE',[identity.subject]);
@@ -151,13 +151,30 @@ export class PostgresUsageStore implements UsageStore {
         await client.query('UPDATE usage_periods SET used_credits=used_credits-$3 WHERE user_id=$1 AND period_start=$2::date',
           [identity.subject,row.period_start,row.reserved_credits-actualCredits]);
       }
-      await client.query(`UPDATE ai_requests SET state='completed',charged_credits=$3,completed_at=now(),lease_expires_at=NULL
-        WHERE user_id=$1 AND request_id=$2`,[identity.subject,requestId,actualCredits]);
+      if (telemetry) {
+        await client.query(
+          `UPDATE ai_requests
+           SET state='completed', charged_credits=$3, completed_at=now(), lease_expires_at=NULL,
+               provider=$4, model=$5, input_tokens=$6, cache_write_tokens=$7, cache_read_tokens=$8,
+               output_tokens=$9, estimated_cost_microdollars=$10, error_code=$11
+           WHERE user_id=$1 AND request_id=$2`,
+          [
+            identity.subject, requestId, actualCredits,
+            telemetry.provider, telemetry.model,
+            telemetry.inputTokens ?? null, telemetry.cacheWriteTokens ?? null,
+            telemetry.cacheReadTokens ?? null, telemetry.outputTokens ?? null,
+            telemetry.estimatedCostMicrodollars ?? null, telemetry.errorCode ?? null,
+          ],
+        );
+      } else {
+        await client.query(`UPDATE ai_requests SET state='completed',charged_credits=$3,completed_at=now(),lease_expires_at=NULL
+          WHERE user_id=$1 AND request_id=$2`,[identity.subject,requestId,actualCredits]);
+      }
     });
   }
 
   /** Refund an unused reservation when the upstream provider rejected or failed before streaming. */
-  async cancelReservation(identity: Identity, requestId: string): Promise<void> {
+  async cancelReservation(identity: Identity, requestId: string, telemetry?: UsageTelemetry): Promise<void> {
     await this.transaction(async (client) => {
       await client.query("SELECT id FROM app_users WHERE id=$1 FOR UPDATE", [identity.subject]);
       const request = await client.query<{
@@ -192,11 +209,21 @@ export class PostgresUsageStore implements UsageStore {
           [identity.subject, row.period_start, row.reserved_credits],
         );
       }
-      await client.query(
-        `UPDATE ai_requests SET state='cancelled', charged_credits=0, completed_at=now(), lease_expires_at=NULL
-         WHERE user_id=$1 AND request_id=$2`,
-        [identity.subject, requestId],
-      );
+      if (telemetry) {
+        await client.query(
+          `UPDATE ai_requests
+           SET state='cancelled', charged_credits=0, completed_at=now(), lease_expires_at=NULL,
+               provider=$3, model=$4, error_code=$5
+           WHERE user_id=$1 AND request_id=$2`,
+          [identity.subject, requestId, telemetry.provider, telemetry.model, telemetry.errorCode ?? null],
+        );
+      } else {
+        await client.query(
+          `UPDATE ai_requests SET state='cancelled', charged_credits=0, completed_at=now(), lease_expires_at=NULL
+           WHERE user_id=$1 AND request_id=$2`,
+          [identity.subject, requestId],
+        );
+      }
     });
   }
 

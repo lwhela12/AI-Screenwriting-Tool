@@ -46,8 +46,18 @@ spec:
               value: "true"
             - name: TRUST_PROXY_HOPS
               value: "1"
-            - name: GEMINI_MODEL
-              value: gemini-3.8-flash
+            - name: AI_PROVIDER
+              value: anthropic
+            - name: ANTHROPIC_MODEL
+              value: claude-opus-5-5
+            - name: ANTHROPIC_WIF_FEDERATION_RULE_ID
+              value: fdrl_01QZ24yG6LS4Dka4HmgPqzkr
+            - name: ANTHROPIC_WIF_ORGANIZATION_ID
+              value: ca6416c3-1a90-4b9a-bccd-11c8a869bba7
+            - name: ANTHROPIC_WIF_SERVICE_ACCOUNT_ID
+              value: svac_01WmMMUSjm6EpvrRutc9n74h
+            - name: ANTHROPIC_WIF_WORKSPACE_ID
+              value: wrkspc_01JLDThcWkZdq1J1r6NR2zsK
             - name: BETA_PRO_MODE
               value: "true"
             - name: TRIAL_CREDITS
@@ -61,7 +71,7 @@ spec:
               value: "8192"
             - name: MAX_THINKING_TOKENS
               value: "8192"
-            - name: GEMINI_TIMEOUT_MS
+            - name: AI_TIMEOUT_MS
               value: "90000"
             - name: ALLOW_LIVE_STRIPE
               value: "false"
@@ -87,6 +97,3 @@ spec:
             - name: STRIPE_PRICE_ID
               valueFrom:
                 secretKeyRef: { name: pica-stripe-price-id, key: latest }
-            - name: GEMINI_API_KEY
-              valueFrom:
-                secretKeyRef: { name: pica-gemini-api-key, key: latest }

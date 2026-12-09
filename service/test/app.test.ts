@@ -388,7 +388,7 @@ describe("trial and credit API",()=>{
     const r2=await incomplete.app.inject({method:"POST",url:"/v1/ai/respond",headers:{authorization:"Bearer valid"},payload:aiPayload});
     expect(r2.body).toContain('"type":"error"');
     expect(r2.body).not.toContain('"type":"done"');
-    expect(reconcileSpy).toHaveBeenCalledWith(identity,aiPayload.requestId,4);
+    expect(reconcileSpy).toHaveBeenCalledWith(identity,aiPayload.requestId,4,{provider:"gemini",model:"gemini-test",errorCode:"ai_incomplete"});
     expect(incomplete.store.order).toEqual(["reserve","ai","reconcile"]);
     await incomplete.app.close();
   });

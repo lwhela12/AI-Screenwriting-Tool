@@ -1,6 +1,6 @@
 import Fastify, { type FastifyReply, type FastifyRequest } from "fastify";
 import { z, ZodError } from "zod";
-import type { AIProvider, AuthProvider, BillingProvider, Identity, UsageStore } from "./types.js";
+import type { AIProvider, AuthProvider, BillingProvider, Identity, UsageStore, UsageTelemetry } from "./types.js";
 import { publicOffers, type Catalog } from "./plans.js";
 import { AppError, safeMessage } from "./errors.js";
 import { bearer } from "./auth.js";
@@ -176,7 +176,10 @@ export function buildApp(deps: AppDependencies) {
     const body = parseBody(request, aiBody);
     const identity = await requireAllowedIdentity(request);
     await enforceRateLimit(deps.store, "ai-account", identity.subject, 10, 60);
-    await deps.store.reserve(identity, body.requestId, reservationCredits(body, deps.maxOutputTokens, deps.maxThinkingTokens));
+    const reserved = deps.ai.reservationCredits
+      ? deps.ai.reservationCredits(body)
+      : reservationCredits(body, deps.maxOutputTokens, deps.maxThinkingTokens);
+    await deps.store.reserve(identity, body.requestId, reserved);
 
     reply.hijack();
     reply.raw.statusCode = 200;
@@ -188,16 +191,42 @@ export function buildApp(deps: AppDependencies) {
     const send = (value: unknown) => {
       if (!reply.raw.destroyed) reply.raw.write(`data: ${JSON.stringify(value)}\n\n`);
     };
+    const providerName = deps.ai.providerName ?? "gemini";
     try {
       const usage = await deps.ai.stream(body, abort.signal, (text) => send({ type: "delta", text }));
-      const credits = creditsForUsage(usage);
-      await deps.store.reconcile(identity, body.requestId, credits);
+      const credits = deps.ai.creditsForUsage ? deps.ai.creditsForUsage(usage) : creditsForUsage(usage);
+      const cacheWrite = usage.cacheCreationTokenCount ?? 0;
+      const cacheRead = usage.cachedContentTokenCount ?? 0;
+      const uncachedInput = Math.max(0, (usage.promptTokenCount ?? 0) - cacheWrite - cacheRead);
+      const telemetry: UsageTelemetry = {
+        provider: providerName,
+        model: deps.model,
+        inputTokens: uncachedInput,
+        cacheWriteTokens: cacheWrite,
+        cacheReadTokens: cacheRead,
+        outputTokens: (usage.candidatesTokenCount ?? 0) + (usage.thoughtsTokenCount ?? 0),
+        ...(deps.ai.costMicrodollars ? { estimatedCostMicrodollars: deps.ai.costMicrodollars(usage) } : {}),
+      };
+      await deps.store.reconcile(identity, body.requestId, credits, telemetry);
       send({ type: "done", model: deps.model, usage: { credits, unit: "credits" } });
     } catch (error) {
+      const errorCode = error instanceof AppError ? error.code : "internal_error";
       if (error instanceof AppError && error.actualCredits === 0 && !abort.signal.aborted) {
-        try { await deps.store.cancelReservation?.(identity, body.requestId); } catch { /* retain reservation if store fails */ }
+        try {
+          await deps.store.cancelReservation?.(identity, body.requestId, {
+            provider: providerName,
+            model: deps.model,
+            errorCode,
+          });
+        } catch { /* retain reservation if store fails */ }
       } else if (error instanceof AppError && typeof error.actualCredits === "number" && error.actualCredits > 0) {
-        try { await deps.store.reconcile(identity, body.requestId, error.actualCredits); } catch { /* retain reservation if store fails */ }
+        try {
+          await deps.store.reconcile(identity, body.requestId, error.actualCredits, {
+            provider: providerName,
+            model: deps.model,
+            errorCode,
+          });
+        } catch { /* retain reservation if store fails */ }
       }
       if (!abort.signal.aborted) {
         const safe = safeMessage(error);

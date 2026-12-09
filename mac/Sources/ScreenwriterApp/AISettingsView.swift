@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Settings > AI: explicit choice between Pica's plans and a writer's own Gemini account.
 struct AISettingsView: View {
-    @AppStorage(CloudModel.Keys.provider) private var provider = "gemini"
+    @AppStorage(CloudModel.Keys.provider) private var provider = CloudModel.defaultProvider
     @AppStorage(CloudModel.Keys.model) private var model = ""
     @State private var key = ""
     @State private var models: [GeminiClient.Model] = []
@@ -14,8 +14,8 @@ struct AISettingsView: View {
             if ManagedAIConfiguration.serviceURL != nil || provider == "pica" {
                 Section("Smart features") {
                     Picker("Use", selection: $provider) {
-                        Text("My Gemini API key").tag("gemini")
                         Text("Pica Plus, Pro, or trial").tag("pica")
+                        Text("My Gemini API key").tag("gemini")
                     }
                     Text("Choose how smart-feature credits are provided. Pica never switches between accounts automatically.")
                         .font(.callout).foregroundStyle(.secondary)

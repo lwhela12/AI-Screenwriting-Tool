@@ -29,19 +29,57 @@ const schema = z.object({
   BETA_PRO_MODE: booleanString.default(false),
   TRIAL_CREDITS: z.coerce.number().int().min(100).max(1_000_000).optional(),
   TEST_ACCOUNT_EMAILS: testAccountEmails.optional(),
-  GEMINI_API_KEY: z.string().min(10),
+  AI_PROVIDER: z.enum(["anthropic", "gemini"]).optional(),
+  ANTHROPIC_API_KEY: z.string().min(10).optional(),
+  ANTHROPIC_WIF_FEDERATION_RULE_ID: z.string().min(1).optional(),
+  ANTHROPIC_WIF_ORGANIZATION_ID: z.string().min(1).optional(),
+  ANTHROPIC_WIF_SERVICE_ACCOUNT_ID: z.string().min(1).optional(),
+  ANTHROPIC_WIF_WORKSPACE_ID: z.string().min(1).optional(),
+  ANTHROPIC_MODEL: z.string().min(1).default("claude-opus-5-5"),
+  GEMINI_API_KEY: z.string().min(10).optional(),
   GEMINI_MODEL: z.string().min(1).default("gemini-3.8-flash"),
   MAX_DAILY_RESERVED_CREDITS: z.coerce.number().int().min(1000).max(100000000).default(100000),
   MONTHLY_CREDIT_LIMIT: z.coerce.number().int().positive().default(10000),
   MAX_OUTPUT_TOKENS: z.coerce.number().int().min(1).max(65536).default(8192),
   MAX_THINKING_TOKENS: z.coerce.number().int().min(0).max(65536).default(8192),
+  AI_TIMEOUT_MS: z.coerce.number().int().min(1000).max(120000).optional(),
   GEMINI_TIMEOUT_MS: z.coerce.number().int().min(1000).max(120000).default(90000),
 });
 
-export type Config = z.infer<typeof schema>;
+export type Config = z.infer<typeof schema> & {
+  RESOLVED_AI_PROVIDER: "anthropic" | "gemini";
+  RESOLVED_AI_MODEL: string;
+  RESOLVED_AI_TIMEOUT_MS: number;
+};
 
 export function loadConfig(env: NodeJS.ProcessEnv): Config {
-  const config = schema.parse(env);
+  const parsed = schema.parse(env);
+  const wifFields = [
+    parsed.ANTHROPIC_WIF_FEDERATION_RULE_ID,
+    parsed.ANTHROPIC_WIF_ORGANIZATION_ID,
+    parsed.ANTHROPIC_WIF_SERVICE_ACCOUNT_ID,
+    parsed.ANTHROPIC_WIF_WORKSPACE_ID,
+  ];
+  const wifCount = wifFields.filter(Boolean).length;
+  if (wifCount > 0 && wifCount < 4) {
+    throw new Error("All four ANTHROPIC_WIF_* variables must be set together");
+  }
+  const hasAnthropicWif = wifCount === 4;
+  const hasAnthropicAuth = hasAnthropicWif || Boolean(parsed.ANTHROPIC_API_KEY);
+  const provider: "anthropic" | "gemini" = parsed.AI_PROVIDER
+    ?? (hasAnthropicAuth ? "anthropic" : parsed.GEMINI_API_KEY ? "gemini" : "anthropic");
+  if (provider === "anthropic" && !hasAnthropicAuth) {
+    throw new Error("ANTHROPIC_API_KEY or ANTHROPIC_WIF_* variables are required when AI_PROVIDER is anthropic");
+  }
+  if (provider === "gemini" && !parsed.GEMINI_API_KEY) {
+    throw new Error("GEMINI_API_KEY is required when AI_PROVIDER is gemini");
+  }
+  const config: Config = {
+    ...parsed,
+    RESOLVED_AI_PROVIDER: provider,
+    RESOLVED_AI_MODEL: provider === "anthropic" ? parsed.ANTHROPIC_MODEL : parsed.GEMINI_MODEL,
+    RESOLVED_AI_TIMEOUT_MS: parsed.AI_TIMEOUT_MS ?? parsed.GEMINI_TIMEOUT_MS,
+  };
   const ids = [config.STRIPE_PLUS_PRICE_ID, config.STRIPE_PRO_PRICE_ID, config.STRIPE_CREDIT_PACK_PRICE_ID].filter(Boolean);
   if (new Set(ids).size !== ids.length) throw new Error("Stripe offers must use distinct price IDs");
   const url = new URL(config.PUBLIC_BASE_URL);

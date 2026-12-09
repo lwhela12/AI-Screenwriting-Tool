@@ -30,7 +30,21 @@ public enum CloudModel {
         public var errorDescription: String? { message }
     }
 
-    public static var provider: String { UserDefaults.standard.string(forKey: Keys.provider) ?? "gemini" }
+    /// Default to Pica's managed AI service when bundled with a service URL; otherwise BYOK Gemini.
+    public static var defaultProvider: String {
+        ManagedAIConfiguration.serviceURL != nil ? "pica" : "gemini"
+    }
+
+    public static var provider: String {
+        UserDefaults.standard.string(forKey: Keys.provider) ?? defaultProvider
+    }
+
+    /// Human-readable name of the upstream model provider backing Pica's managed service.
+    public static var managedProviderName: String {
+        let model = ManagedAIState.account?.model.lowercased() ?? ""
+        if model.hasPrefix("gemini") { return "Google Gemini AI" }
+        return "Anthropic Claude"
+    }
 
     /// The model used until the writer picks another in Settings.
     public static let defaultModel = "gemini-3.8-flash"
@@ -157,7 +171,7 @@ public enum CloudModel {
         let alert = NSAlert()
         alert.messageText = provider == "pica" ? "Use a Pica smart feature for “\(title)”?" : "Send “\(title)” to Google Gemini?"
         alert.informativeText = provider == "pica"
-            ? "The text selected for this smart feature, including the script and story context it needs, is sent to Google Gemini AI through Pica. This uses Pica credits. Your document stays on your Mac; on-device features send nothing."
+            ? "The text selected for this smart feature, including the script and story context it needs, is sent to \(managedProviderName) through Pica. This uses Pica credits. Your document stays on your Mac; on-device features send nothing."
             : "The whole script is sent to Google with your API key so the model can read it. Google's API terms apply. Nothing is sent for the on-device features."
         alert.addButton(withTitle: "Send")
         alert.addButton(withTitle: "Cancel")

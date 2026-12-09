@@ -14,11 +14,11 @@ ROOT = Path(__file__).resolve().parents[1]
 FILES = (
     "Dockerfile", "package.json", "package-lock.json", "tsconfig.json",
     "cloudbuild.yaml",
-    "src/app.ts", "src/auth.ts", "src/billing.ts", "src/config.ts",
+    "src/anthropic.ts", "src/app.ts", "src/auth.ts", "src/billing.ts", "src/config.ts",
     "src/database.ts", "src/errors.ts", "src/gemini.ts", "src/main.ts",
     "src/migrate.ts", "src/plans.ts", "src/store.ts", "src/types.ts",
     "migrations/001_initial.sql", "migrations/002_credit_entitlements.sql",
-    "migrations/003_beta_launch.sql",
+    "migrations/003_beta_launch.sql", "migrations/004_usage_tracking.sql",
 )
 IGNORE = b"*\n!Dockerfile\n!package.json\n!package-lock.json\n!tsconfig.json\n!src\n!src/**\n!migrations\n!migrations/**\n"
 

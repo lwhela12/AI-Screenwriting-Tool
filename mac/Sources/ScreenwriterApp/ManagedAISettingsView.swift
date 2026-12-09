@@ -27,7 +27,7 @@ struct ManagedAISettingsView: View {
         } header: {
             Text("Pica smart features")
         } footer: {
-            Text("Pica is a free local editor. Writing, saving, exporting, and on-device features keep working without a plan. When you approve a cloud smart feature, the selected text and needed story context are sent to Google Gemini AI through Pica and use credits.")
+            Text("Pica is a free local editor. Writing, saving, exporting, and on-device features keep working without a plan. When you approve a cloud smart feature, the selected text and needed story context are sent to \(CloudModel.managedProviderName) through Pica and use credits.")
         }
         .disabled(busy)
         .task { await load() }
