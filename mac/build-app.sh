@@ -20,8 +20,12 @@ echo "==> Generating the Xcode project..."
 xcodegen generate --quiet
 
 DERIVED=".build"
+PKG_CACHE_ARGS=()
+if [ -d "$DERIVED/PackageCache" ]; then
+    PKG_CACHE_ARGS=(-packageCachePath "$(pwd)/$DERIVED/PackageCache")
+fi
 if [ "${1:-}" = "--check" ]; then
-    xcodebuild -project Pica.xcodeproj -scheme wrapcheck -configuration Debug -derivedDataPath "$DERIVED" build CODE_SIGN_IDENTITY="-" -quiet
+    xcodebuild -project Pica.xcodeproj -scheme wrapcheck -configuration Debug -derivedDataPath "$DERIVED" "${PKG_CACHE_ARGS[@]}" build CODE_SIGN_IDENTITY="-" -quiet
     "$DERIVED/Build/Products/Debug/wrapcheck" "$(pwd)/web" "$2"
     exit $?
 fi
@@ -35,7 +39,10 @@ VERSION_SETTINGS=()
 # signatures, which the hardened runtime's library validation refuses to load.
 # release-app.sh re-signs everything with the Developer ID and --options runtime.
 echo "==> Building Pica.app..."
-xcodebuild -project Pica.xcodeproj -scheme Pica -configuration Release -derivedDataPath "$DERIVED" build CODE_SIGN_IDENTITY="-" ENABLE_HARDENED_RUNTIME=NO ${VERSION_SETTINGS[@]+"${VERSION_SETTINGS[@]}"} -quiet
+xcodebuild -project Pica.xcodeproj -scheme Pica -configuration Release -derivedDataPath "$DERIVED" "${PKG_CACHE_ARGS[@]}" build \
+    CODE_SIGN_IDENTITY="-" ENABLE_HARDENED_RUNTIME=NO \
+    "PICA_SERVICE_URL=${PICA_SERVICE_URL:-}" \
+    ${VERSION_SETTINGS[@]+"${VERSION_SETTINGS[@]}"} -quiet
 APP="$DERIVED/Build/Products/Release/Pica.app"
 echo "==> Built $APP"
 if [ "${1:-}" = "--install" ]; then

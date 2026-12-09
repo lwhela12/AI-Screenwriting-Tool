@@ -34,11 +34,14 @@ type HostMessage =
   | { type: 'changed'; text: string }
   | { type: 'save' }
   | { type: 'log'; message: string }
+  | { type: 'importError'; message: string }
   | { type: 'wrapCheck'; result: WrapCheckResult }
   /** A file the page produced (export): the host shows a save panel and writes it. */
   | { type: 'export'; filename: string; mime: string; base64: string }
   /** Ask a language model for a completion; the answer comes back through `aiResult`. */
   | { type: 'ai'; id: string; tier: AITier; json: boolean; stream: boolean; instructions: string; prompt: string; messages?: ChatTurn[] }
+  /** Cancel an in-flight `ai` request. */
+  | { type: 'cancelAI'; id: string }
   /** Open the app's Settings window (to add a cloud key). */
   | { type: 'openSettings' }
   /** Bring a window forward: the script's, or the beat board's own. */
@@ -205,7 +208,18 @@ export function documentFromText(text: string, format: 'screenplay' | 'fdx' | 'f
 /** Serialize a host document to the app's own file format. */
 export function serializeDocument(doc: HostDocument): string {
   const current = doc.drafts ? captureDraft(doc) : doc;
-  return JSON.stringify({ format: 'screenplay', version: current.drafts ? 2 : 1, title: current.title, author: current.author, contact: current.contact, content: JSON.parse(current.content), beats: current.beats ?? null, room: current.room ?? null, outline: current.outline ?? null, ...(current.drafts ? { drafts: current.drafts } : {}) }, null, 2);
+  return JSON.stringify({
+    format: 'screenplay',
+    version: current.drafts ? 2 : 1,
+    title: current.title,
+    author: current.author,
+    contact: current.contact,
+    content: current.content || '{"type":"doc","content":[{"type":"action"}]}',
+    beats: current.beats ?? null,
+    room: current.room ?? null,
+    outline: current.outline ?? null,
+    ...(current.drafts ? { drafts: current.drafts } : {})
+  });
 }
 
 /**
@@ -258,7 +272,7 @@ export function wrapCheck(view: EditorView): WrapCheckResult {
 
 let capabilities: HostCapabilities = {};
 const capabilityListeners = new Set<() => void>();
-const pendingAI = new Map<string, { resolve: (text: string) => void; reject: (error: Error) => void; timer: ReturnType<typeof setTimeout>; onChunk?: (delta: string, full: string) => void; full: string }>();
+const pendingAI = new Map<string, { resolve: (text: string) => void; reject: (error: Error) => void; timer: ReturnType<typeof setTimeout>; cleanup?: () => void; onChunk?: (delta: string, full: string) => void; full: string }>();
 let aiCounter = 0;
 
 export const AI_TIMEOUT_MS = 120_000;
@@ -272,12 +286,14 @@ export interface AIRequestOptions {
   messages?: ChatTurn[];
   /** Receive the answer as it streams (cloud only). */
   onChunk?: (delta: string, full: string) => void;
+  /** Abort an in-flight completion and notify the host. */
+  signal?: AbortSignal;
 }
 
 // Fixed objects: React's external-store hooks re-render forever on a fresh object per read.
 const NOT_HOSTED: AIAvailability = { available: false, reason: 'Available in the Mac app.' };
 const CHECKING_DEVICE: AIAvailability = { available: false, reason: 'Checking Apple Intelligence…' };
-const NO_CLOUD_KEY: CloudAvailability = { available: false, reason: 'Add a Gemini API key in Settings.' };
+const NO_CLOUD_KEY: CloudAvailability = { available: false, reason: 'Set up smart features in Settings.' };
 
 export function aiAvailability(): AIAvailability {
   if (!isHosted()) return NOT_HOSTED;
@@ -289,8 +305,11 @@ export function cloudAvailability(): CloudAvailability {
   return capabilities.cloud ?? NO_CLOUD_KEY;
 }
 
-export function openHostSettings(): void {
+/** Open native smart-feature settings. Returns false in the browser build. */
+export function openHostSettings(): boolean {
+  if (!isHosted()) return false;
   postToHost({ type: 'openSettings' });
+  return true;
 }
 
 export function subscribeCapabilities(listener: () => void): () => void {
@@ -305,15 +324,28 @@ export function setCapabilities(caps: HostCapabilities): void {
 
 /** Ask the host's model for a completion. Rejects when there is no host or the host reports an error. */
 export function requestAI(instructions: string, prompt: string, options: AIRequestOptions = {}): Promise<string> {
+  if (options.signal?.aborted) return Promise.reject(new DOMException('Cancelled.', 'AbortError'));
   if (!isHosted()) return Promise.reject(new Error('Available in the Mac app.'));
   const tier = options.tier ?? 'device';
   const id = `ai-${++aiCounter}`;
   return new Promise<string>((resolve, reject) => {
+    const signal = options.signal;
+    const onAbort = () => {
+      const pending = pendingAI.get(id);
+      if (!pending) return;
+      pendingAI.delete(id);
+      clearTimeout(pending.timer);
+      postToHost({ type: 'cancelAI', id });
+      reject(new DOMException('Cancelled.', 'AbortError'));
+    };
+    const cleanup = signal ? () => signal.removeEventListener('abort', onAbort) : undefined;
     const timer = setTimeout(() => {
       pendingAI.delete(id);
+      cleanup?.();
       reject(new Error('The model did not answer in time.'));
     }, tier === 'cloud' ? CLOUD_TIMEOUT_MS : AI_TIMEOUT_MS);
-    pendingAI.set(id, { resolve, reject, timer, onChunk: options.onChunk, full: '' });
+    if (signal) signal.addEventListener('abort', onAbort, { once: true });
+    pendingAI.set(id, { resolve, reject, timer, cleanup, onChunk: options.onChunk, full: '' });
     postToHost({ type: 'ai', id, tier, json: !!options.json, stream: !!options.onChunk, instructions, prompt, messages: options.messages });
   });
 }
@@ -330,6 +362,7 @@ export function resolveAI(id: string, result: AIResult): void {
   if (!pending) return;
   pendingAI.delete(id);
   clearTimeout(pending.timer);
+  pending.cleanup?.();
   if (result.ok) pending.resolve(result.text);
   else pending.reject(new Error(result.error || 'The model could not answer.'));
 }
@@ -341,13 +374,29 @@ export function installHostApi(bindings: HostBindings): void {
     bindings.loadDocument(doc);
     postToHost({ type: 'changed', text: serializeDocument(doc) });
   };
+  const reportPdfImportError = (message: string, detail?: string) => {
+    postToHost({ type: 'log', message: `pdf import failed: ${detail || message}` });
+    postToHost({ type: 'importError', message });
+  };
   const api: ScreenplayHostApi = {
     load: (text, format, meta) => {
       if (format === 'pdf') {
-        const bytes = base64ToBytes(text);
+        let bytes: Uint8Array;
+        try {
+          bytes = base64ToBytes(text);
+        } catch (err: any) {
+          reportPdfImportError(err?.message || 'Could not decode that PDF file.', `${err?.message || err}\n${err?.stack || ''}`);
+          return;
+        }
         importPdf(bytes.buffer as ArrayBuffer)
-          .then(imported => loadImportedDocument({ title: imported.title || meta?.title || '', author: imported.author || '', contact: imported.contact || '', content: docToContent(imported.doc), beats: null }))
-          .catch(err => postToHost({ type: 'log', message: `pdf import failed: ${err?.message || err}\n${err?.stack || ''}` }));
+          .then(imported => {
+            if (!imported.doc.textContent.trim() && !imported.title?.trim()) {
+              reportPdfImportError('No text could be read from that PDF (it may be a scan).');
+              return;
+            }
+            loadImportedDocument({ title: imported.title || meta?.title || '', author: imported.author || '', contact: imported.contact || '', content: docToContent(imported.doc), beats: null });
+          })
+          .catch(err => reportPdfImportError(err?.message || 'Could not read that PDF.', `${err?.message || err}\n${err?.stack || ''}`));
         return;
       }
       const doc = documentFromText(text, format, meta);

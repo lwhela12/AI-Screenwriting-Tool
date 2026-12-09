@@ -10,9 +10,15 @@ vi.mock('../src/host', async importOriginal => ({
 }));
 
 // Exercise App's real change/save path without the editor's layout machinery.
+let changeCounter = 0;
 vi.mock('../src/components/editor-v2/ProseMirrorEditor', () => ({
   default: ({ onTitlePageChange }: { onTitlePageChange: (data: { title: string; author: string; contact: string }) => void }) =>
-    React.createElement('button', { id: 'edit-title', onClick: () => onTitlePageChange({ title: 'Changed title', author: 'New author', contact: '' }) }, 'Edit')
+    React.createElement(
+      'div',
+      null,
+      React.createElement('button', { id: 'edit-title', onClick: () => onTitlePageChange({ title: 'Changed title', author: 'New author', contact: '' }) }, 'Edit'),
+      React.createElement('button', { id: 'burst-edit', onClick: () => onTitlePageChange({ title: `Burst ${++changeCounter}`, author: 'New author', contact: '' }) }, 'Burst')
+    )
 }));
 
 describe('native save snapshots', () => {
@@ -48,6 +54,26 @@ describe('native save snapshots', () => {
       });
       expect(postMessage.mock.calls.map(([message]) => message.type)).toEqual(['changed', 'save']);
       expect(JSON.parse(postMessage.mock.calls[0][0].text).author).toBe('New author');
+
+      // Rapid burst edits coalesce within 150ms after the leading sync and flush on timer/blur.
+      postMessage.mockClear();
+      changeCounter = 0;
+      const burstBtn = mount.querySelector<HTMLButtonElement>('#burst-edit')!;
+      await act(async () => {
+        burstBtn.click(); // leading edge syncs Burst 1 immediately
+        burstBtn.click(); // throttled
+        burstBtn.click(); // throttled
+      });
+      const immediate = postMessage.mock.calls.map(([m]) => m).filter(m => m.type === 'changed');
+      expect(immediate).toHaveLength(1);
+      expect(JSON.parse(immediate[0].text).title).toBe('Burst 1');
+
+      await act(async () => {
+        vi.advanceTimersByTime(150);
+      });
+      const afterWindow = postMessage.mock.calls.map(([m]) => m).filter(m => m.type === 'changed');
+      expect(afterWindow).toHaveLength(2);
+      expect(JSON.parse(afterWindow[1].text).title).toBe('Burst 3');
     } finally {
       await act(async () => root.unmount());
       mount.remove();

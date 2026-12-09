@@ -1,6 +1,6 @@
 {
   "name": "pica",
-  "version": "1.0.0",
+  "version": "0.2.0",
   "description": "Screenwriting app: page-accurate screenplay editor with outlining, beats and reports; macOS shell in mac/",
   "private": true,
   "scripts": {
@@ -12,7 +12,10 @@
     "app": "cd mac && ./build-app.sh",
     "app:install": "cd mac && ./build-app.sh --install",
     "app:release": "bash mac/release-app.sh",
-    "app:release:prepare": "bash mac/release-app.sh --prepare"
+    "app:release:prepare": "bash mac/release-app.sh --prepare",
+    "service:dev": "npm --prefix service run dev",
+    "service:build": "npm --prefix service run build",
+    "service:test": "npm --prefix service test"
   },
   "devDependencies": {
     "concurrently": "^8.2.0"

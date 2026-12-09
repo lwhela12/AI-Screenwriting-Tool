@@ -49,6 +49,8 @@ struct ScreenwriterApp: App {
     init() {
         // One script per window; the system tab bar (View > Show Tab Bar) only confuses.
         NSWindow.allowsAutomaticWindowTabbing = false
+        // Opening the local editor must not read credentials or show Keychain prompts.
+        // Account settings and explicitly requested smart features refresh on demand.
     }
 
     var body: some Scene {
@@ -62,6 +64,9 @@ struct ScreenwriterApp: App {
         .commands {
             CommandGroup(after: .appInfo) {
                 CheckForUpdatesButton(updater: updaterController.updater)
+            }
+            CommandGroup(after: .help) {
+                Button("Send Beta Feedback…") { BetaFeedback.open() }
             }
         }
         .commands {
@@ -189,7 +194,7 @@ private struct ScriptWindow: View {
             ScriptWebView(
                 load: ScriptLoad(document: document, title: title),
                 theme: theme,
-                documentKey: fileURL?.path,
+                documentKey: fileURL?.path ?? document.sessionKey,
                 bridgeBox: bridgeBox,
                 onChanged: { text in
                     // The page hands back the whole serialized document on every change.

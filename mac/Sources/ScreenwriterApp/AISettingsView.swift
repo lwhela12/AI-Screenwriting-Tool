@@ -1,7 +1,8 @@
 import SwiftUI
 
-/// Settings > AI: the Gemini key (kept in the Keychain) and the model to use.
+/// Settings > AI: explicit choice between Pica's plans and a writer's own Gemini account.
 struct AISettingsView: View {
+    @AppStorage(CloudModel.Keys.provider) private var provider = "gemini"
     @AppStorage(CloudModel.Keys.model) private var model = ""
     @State private var key = ""
     @State private var models: [GeminiClient.Model] = []
@@ -10,30 +11,45 @@ struct AISettingsView: View {
 
     var body: some View {
         Form {
-            Section {
-                SecureField("API key", text: $key)
-                    .textContentType(.password)
-                HStack {
-                    Button("Save key") { saveKey() }
-                    Button(checking ? "Checking…" : "Check connection") { Task { await check() } }
-                        .disabled(checking || key.trimmingCharacters(in: .whitespaces).isEmpty)
-                    Spacer()
-                    Link("Get a key…", destination: GeminiClient.keyPage)
-                }
-                Picker("Model", selection: selectedModel) {
-                    ForEach(choices) { m in
-                        Text(m.id == CloudModel.defaultModel ? "\(m.displayName)  ·  \(m.id)  (default)" : "\(m.displayName)  ·  \(m.id)").tag(m.id)
+            if ManagedAIConfiguration.serviceURL != nil || provider == "pica" {
+                Section("Smart features") {
+                    Picker("Use", selection: $provider) {
+                        Text("My Gemini API key").tag("gemini")
+                        Text("Pica Plus, Pro, or trial").tag("pica")
                     }
+                    Text("Choose how smart-feature credits are provided. Pica never switches between accounts automatically.")
+                        .font(.callout).foregroundStyle(.secondary)
                 }
-                if !status.isEmpty {
-                    Text(status)
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
+            }
+            if provider == "pica" {
+                ManagedAISettingsView()
+            } else {
+                Section {
+                    SecureField("API key", text: $key)
+                        .textContentType(.password)
+                    HStack {
+                        Button("Save key") { saveKey() }
+                        Button(checking ? "Checking…" : "Check connection") { Task { await check() } }
+                            .disabled(checking || key.trimmingCharacters(in: .whitespaces).isEmpty)
+                        Spacer()
+                        Link("Get a key…", destination: GeminiClient.keyPage)
+                    }
+                    Picker("Model", selection: selectedModel) {
+                        ForEach(choices) { m in
+                            Text(m.id == CloudModel.defaultModel ? "\(m.displayName)  ·  \(m.id)  (default)" : "\(m.displayName)  ·  \(m.id)").tag(m.id)
+                        }
+                    }
+                    if !status.isEmpty {
+                        Text(status)
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                    }
+                } header: {
+                    Text("Google Gemini")
+                } footer: {
+                    Text("Uses your own Google API account for Writers' Room and continuity reports. Your key stays in Keychain. Google’s data-use terms differ for free and paid API projects; review them before sending unpublished work.")
+                    Link("Google API data terms", destination: URL(string: "https://ai.google.dev/gemini-api/terms")!)
                 }
-            } header: {
-                Text("Google Gemini")
-            } footer: {
-                Text("Reads whole scripts for the continuity report. A free key from Google AI Studio is enough for normal use. The key stays in your Keychain, and a script is only sent after you confirm it.")
             }
             Section("On this Mac") {
                 let device = OnDeviceModel.availability()
@@ -44,12 +60,17 @@ struct AISettingsView: View {
         }
         .formStyle(.grouped)
         .frame(width: 520)
-        .task {
+        .task(id: provider) {
             // Loaded here, on demand, never at launch.
+            guard provider != "pica" else { return }
             let stored = await Task.detached { Keychain.load(GeminiClient.keychainAccount) }.value
             if let stored { key = stored }
         }
         .onChange(of: model) { _, _ in NotificationCenter.default.post(name: CloudModel.settingsChanged, object: nil) }
+        .onChange(of: provider) { _, _ in
+            NotificationCenter.default.post(name: CloudModel.settingsChanged, object: nil)
+            if provider == "pica" { Task { await ManagedAIClient.shared.refreshIfSignedIn() } }
+        }
     }
 
     private var current: String {

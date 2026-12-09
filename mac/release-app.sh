@@ -69,7 +69,6 @@ resolve_dir() {
     *) printf '%s/%s' "$INVOCATION_DIR" "$1" ;;
   esac
 }
-
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --prepare|--release|--submit) [ -z "$MODE" ] || die "choose one mode"; MODE="${1#--}" ;;
@@ -225,7 +224,9 @@ create_dmg() {
 }
 
 write_checksums() {
-  (cd "$RELEASE_DIR" && shasum -a 256 "$(basename "$(dmg_path)")") > "$RELEASE_DIR/SHA256SUMS.txt"
+  local files=("$(basename "$(dmg_path)")")
+  if [ -f "$RELEASE_DIR/appcast.xml" ]; then files+=("appcast.xml"); fi
+  (cd "$RELEASE_DIR" && shasum -a 256 "${files[@]}") > "$RELEASE_DIR/SHA256SUMS.txt"
 }
 
 verify_checksum() {
@@ -314,7 +315,6 @@ finish() {
   spctl --assess --type open --context context:primary-signature --verbose=4 "$(dmg_path)"
   spctl --assess --type execute --verbose=4 "$(app_path)"
   printf '%s\n' "accepted_at=$(date -u +%FT%TZ)" "submission_id=$submission_id" >> "$RELEASE_DIR/provenance.txt"
-  write_checksums
   echo "==> Release verified: $(dmg_path)"
 }
 

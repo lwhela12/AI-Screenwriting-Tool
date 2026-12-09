@@ -148,4 +148,29 @@ describe('drafts in the native app', () => {
     expect(reopened.drafts!.items).toHaveLength(2);
     expect(reopened.content).toContain('Saved immediately');
   });
+
+  it('confirms inline before deleting a draft and disables deletion on the sole draft', async () => {
+    await openDrafts();
+    const deleteItem = [...mount.querySelectorAll<HTMLButtonElement>('.draft-menu .ui-menu-item')].find(
+      btn => btn.querySelector('.ui-menu-text > span')?.textContent === 'Delete draft'
+    )!;
+    expect(deleteItem.disabled).toBe(true);
+    await act(async () => mount.querySelector<HTMLButtonElement>('.toolbar-title-button')!.click());
+
+    const firstID = snapshot().drafts!.activeId;
+    await input('.inspector textarea', 'Keep in Draft 1');
+    await createDraft();
+    await input('.inspector textarea', 'Discard in Draft 2');
+
+    await menuClick('Delete draft');
+    expect(mount.querySelector('.draft-menu')?.textContent).toContain('Delete “Draft 2”?');
+    await click('Cancel');
+    expect(snapshot().drafts!.items).toHaveLength(2);
+
+    await menuClick('Delete draft');
+    await click('Delete');
+    expect(snapshot().drafts!.items).toHaveLength(1);
+    expect(snapshot().drafts!.activeId).toBe(firstID);
+    expect((mount.querySelector('.inspector textarea') as HTMLTextAreaElement).value).toBe('Keep in Draft 1');
+  });
 });

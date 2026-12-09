@@ -319,3 +319,114 @@
 .reports .ui-button.outlined svg {
   vertical-align: middle;
 }
+
+/* Running time */
+.runtime-method {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+  max-width: 70ch;
+  margin: 8px 0 0;
+}
+
+.report-table td.muted {
+  color: var(--muted);
+}
+
+.pace-chart {
+  position: relative;
+}
+
+.pace-chart svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.pace-grid {
+  stroke: var(--line);
+  stroke-width: 1;
+}
+
+.pace-tick {
+  fill: var(--muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.pace-reference {
+  stroke: var(--faint);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 4;
+}
+
+.pace-line {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.pace-crosshair {
+  stroke: var(--muted);
+  stroke-width: 1;
+}
+
+.pace-marker {
+  fill: var(--accent);
+  stroke: var(--chrome);
+  stroke-width: 2;
+}
+
+.pace-legend {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 12px;
+  margin-top: 6px;
+}
+
+.pace-key {
+  display: inline-block;
+  width: 16px;
+  height: 0;
+  margin-left: 10px;
+  border-top: 2px solid var(--accent);
+}
+
+.pace-key.line {
+  margin-left: 0;
+}
+
+.pace-key.reference {
+  border-top: 2px dashed var(--faint);
+}
+
+.pace-axes {
+  margin-left: auto;
+}
+
+.pace-tooltip {
+  position: absolute;
+  top: 8px;
+  transform: translateX(-50%);
+  background: var(--chrome);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+  padding: 6px 10px;
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.pace-tooltip-title {
+  color: var(--ink);
+  font-weight: 600;
+  max-width: 320px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

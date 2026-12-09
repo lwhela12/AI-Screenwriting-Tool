@@ -1,0 +1,55 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  client:
+    name: Web Editor (Client)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: client/package-lock.json
+      - run: npm --prefix client ci
+      - run: npm --prefix client run typecheck
+      - run: npm --prefix client test
+      - run: npm --prefix client run build
+
+  service:
+    name: Managed AI Service
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: service/package-lock.json
+      - run: npm --prefix service ci
+      - run: npm --prefix service run typecheck
+      - run: npm --prefix service test
+      - run: npm --prefix service run build
+      - run: python3 -m unittest discover -s service/scripts -p 'test_*.py'
+
+  macos:
+    name: Native macOS App & Tests
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: client/package-lock.json
+      - run: brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
+      - run: npm --prefix client ci
+      - run: npm --prefix client run build
+      - run: rm -rf mac/web && cp -R client/dist mac/web
+      - run: bash mac/test-release-app.sh
+      - run: cd mac && xcodegen generate && xcodebuild -project Pica.xcodeproj -scheme Pica -destination 'platform=macOS' test CODE_SIGN_IDENTITY="-" ENABLE_HARDENED_RUNTIME=NO -quiet

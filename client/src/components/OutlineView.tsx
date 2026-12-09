@@ -3,6 +3,7 @@ import { EditorState } from 'prosemirror-state';
 import { EditorView } from 'prosemirror-view';
 import { pageViewKey } from './editor-v2/plugins/pageView';
 import { scenesOf, sceneAt, moveScene, setSceneAttrs, setSceneHeading, insertScene, deleteScene, SceneInfo } from './editor-v2/scenes';
+import { formatClock, timingRange, totalSeconds } from './editor-v2/runtime';
 import { BEAT_COLORS } from './beats';
 import { PlusIcon, SparkleIcon } from '../icons';
 import { useAIAvailability, draftSynopsis } from '../ai';
@@ -45,7 +46,7 @@ const GrowingTextarea: React.FC<React.TextareaHTMLAttributes<HTMLTextAreaElement
       ref={ref}
       rows={1}
       onKeyDown={e => {
-        if (commitOnEnter && e.key === 'Enter') {
+        if (commitOnEnter && e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229) {
           e.preventDefault();
           (e.target as HTMLTextAreaElement).blur();
         }
@@ -199,13 +200,15 @@ export const OutlineView: React.FC<OutlineViewProps> = ({ view, state, onOpenSce
                     {editingNewLabel && <div className="outline-card-newlabel">{labelInput(scene.index, '')}</div>}
                     <div className="outline-card-top">
                       <span className="outline-card-number">{scene.number || scene.ordinal + numberOffset}</span>
-                      <span className="outline-card-meta">
+                      <span className="outline-card-meta" title={`Estimated screen time ${formatClock(totalSeconds(scene.timing))} (likely ${timingRange(scene.timing).map(formatClock).join('–')})`}>
                         p{scene.page}
                         {scene.eighths ? ` · ${lengthLabel(scene.eighths)}` : ''}
+                        {totalSeconds(scene.timing) > 0 ? ` · ${formatClock(totalSeconds(scene.timing))}` : ''}
                       </span>
                     </div>
                     <GrowingTextarea
                       className="outline-card-heading"
+                      data-pm-history="true"
                       placeholder="INT. LOCATION - DAY"
                       value={scene.heading}
                       onChange={e => view && setSceneHeading(view, scene.index, e.target.value.replace(/\n/g, ' '))}
@@ -213,6 +216,7 @@ export const OutlineView: React.FC<OutlineViewProps> = ({ view, state, onOpenSce
                     />
                     <GrowingTextarea
                       className="outline-card-synopsis"
+                      data-pm-history="true"
                       placeholder="What happens in this scene…"
                       value={scene.synopsis}
                       commitOnEnter={false}
@@ -246,7 +250,7 @@ export const OutlineView: React.FC<OutlineViewProps> = ({ view, state, onOpenSce
                             Label
                           </button>
                         )}
-                        <button className="outline-action" onClick={() => view && insertScene(view, scene.ordinal)} title="Add a scene after this one">
+                        <button className="outline-action" onClick={() => view && insertScene(view, scene.ordinal, '', '', false)} title="Add a scene after this one">
                           Add after
                         </button>
                         <button
@@ -275,7 +279,7 @@ export const OutlineView: React.FC<OutlineViewProps> = ({ view, state, onOpenSce
             <span>{drafting ? `Drafting ${drafting.done} of ${drafting.total} · stop` : `Draft ${missing} ${missing === 1 ? 'synopsis' : 'synopses'}`}</span>
           </button>
         )}
-        <button className="view-fab" onClick={() => view && insertScene(view, scenes.length ? scenes[scenes.length - 1].ordinal : null)}>
+        <button className="view-fab" onClick={() => view && insertScene(view, scenes.length ? scenes[scenes.length - 1].ordinal : null, '', '', false)}>
           <PlusIcon />
           <span>Scene</span>
         </button>

@@ -197,12 +197,12 @@ export function cachedContinuity(doc: PMNode): ContinuityReport | null {
 }
 
 /** Read the whole script with the cloud model and report continuity findings. */
-export async function continuityReport(doc: PMNode): Promise<ContinuityReport> {
+export async function continuityReport(doc: PMNode, signal?: AbortSignal): Promise<ContinuityReport> {
   const text = scriptText(doc);
   if (!text.trim()) throw new Error('The script is empty.');
   const cached = continuityCache.get(text);
   if (cached) return cached;
-  const answer = await requestAI(CONTINUITY_INSTRUCTIONS, text, { tier: 'cloud', json: true });
+  const answer = await requestAI(CONTINUITY_INSTRUCTIONS, text, { tier: 'cloud', json: true, signal });
   const report = parseContinuity(answer, cloudAvailability().model || 'cloud');
   continuityCache.set(text, report);
   return report;

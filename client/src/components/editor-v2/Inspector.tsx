@@ -3,6 +3,7 @@ import { EditorState } from 'prosemirror-state';
 import { EditorView } from 'prosemirror-view';
 import { pageViewKey } from './plugins/pageView';
 import { scenesOf, sceneAt, setSceneAttrs } from './scenes';
+import { formatClock, timingRange, totalSeconds } from './runtime';
 import { countWords } from './reports';
 import { BEAT_COLORS } from '../beats';
 import { useAIAvailability, draftSynopsis } from '../../ai';
@@ -56,9 +57,10 @@ export const Inspector: React.FC<InspectorProps> = ({ view, state, sessionStartW
       {scene && !scene.opening ? (
         <>
           <div className="inspector-scene">
-            <div className="inspector-meta">
+            <div className="inspector-meta" title={`Estimated screen time ${formatClock(totalSeconds(scene.timing))} (likely ${timingRange(scene.timing).map(formatClock).join('–')})`}>
               Scene {sceneNumber} · page {scene.page}
               {scene.eighths ? ` · ${lengthLabel(scene.eighths)}` : ''}
+              {totalSeconds(scene.timing) > 0 ? ` · about ${formatClock(totalSeconds(scene.timing))}` : ''}
             </div>
             <div className="inspector-heading">{scene.heading || '(untitled scene)'}</div>
           </div>
@@ -74,12 +76,13 @@ export const Inspector: React.FC<InspectorProps> = ({ view, state, sessionStartW
             </div>
             <textarea
               className="ui-textarea"
+              data-pm-history="true"
               rows={4}
               placeholder="What happens in this scene…"
               value={scene.synopsis}
               onChange={e => view && setSceneAttrs(view, scene.index, { synopsis: e.target.value || null })}
             />
-            {draftError && <div className="inspector-error">{draftError}</div>}
+            {draftError && <div className="inspector-error" role="alert">{draftError}</div>}
           </div>
           {scene.characters.length > 0 && (
             <div>
@@ -97,6 +100,7 @@ export const Inspector: React.FC<InspectorProps> = ({ view, state, sessionStartW
             <div className="ui-label">Structure</div>
             <input
               className="ui-input"
+              data-pm-history="true"
               placeholder="Act One, Midpoint…"
               value={scene.structure || ''}
               onChange={e => view && setSceneAttrs(view, scene.index, { structure: e.target.value.trim() || null })}

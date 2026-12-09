@@ -1,4 +1,5 @@
-import { wrapText, WrappedLine } from './wrap';
+import { wrapText, WrappedLine, StyledRun, sliceRuns } from './wrap';
+export type { StyledRun };
 
 /**
  * Screenplay pagination engine.
@@ -31,6 +32,10 @@ export interface LayoutElement {
   text: string;
   /** On character cues: which column of a dual-dialogue pair this speech occupies. */
   dual?: DualSide | null;
+  /** Optional inline formatting runs covering `text`. */
+  runs?: StyledRun[];
+  /** On scene headings: scene number printed in both margins on line 0. */
+  sceneNumber?: string | null;
 }
 
 export const PAGE = {
@@ -136,6 +141,10 @@ export interface Row {
   /** For `dual` rows: the printed line on each side (either may be missing). */
   left?: Row;
   right?: Row;
+  /** Inline mark runs for this printed line when formatting is present. */
+  runs?: StyledRun[];
+  /** Scene number printed in left and right margins on the first line of a scene heading. */
+  sceneNumber?: string;
 }
 
 export interface Page {
@@ -349,8 +358,16 @@ class Paginator {
 
   textRow(index: number, k: number, side?: DualSide): Row {
     const el = this.elements[index];
-    const row: Row = { kind: 'text', column: el.type, text: el.lines[k].text, elementIndex: index, lineIndex: k };
+    const line = el.lines[k];
+    const row: Row = { kind: 'text', column: el.type, text: line.text, elementIndex: index, lineIndex: k };
     if (side) row.dual = side;
+    if (el.runs && line.text.length > 0) {
+      const sliced = sliceRuns(el.runs, line.start, line.start + line.text.length);
+      if (sliced.some(r => r.bold || r.italic || r.underline)) row.runs = sliced;
+    }
+    if (k === 0 && el.type === 'scene_heading' && el.sceneNumber) {
+      row.sceneNumber = el.sceneNumber;
+    }
     return row;
   }
 

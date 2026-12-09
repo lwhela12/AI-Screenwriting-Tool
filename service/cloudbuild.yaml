@@ -1,0 +1,11 @@
+# Submit only the archive made by scripts/package_release.py.
+# _IMAGE is REGION-docker.pkg.dev/PROJECT_ID/pica/service, without a tag.
+# Each build has a unique tag; deploy the resulting digest, never this tag.
+steps:
+  - name: gcr.io/cloud-builders/docker
+    args: [build, --pull, --tag, '${_IMAGE}:${BUILD_ID}', .]
+images:
+  - '${_IMAGE}:${BUILD_ID}'
+options:
+  logging: CLOUD_LOGGING_ONLY
+timeout: 1200s

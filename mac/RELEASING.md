@@ -135,6 +135,54 @@ To retrieve a log manually:
 xcrun notarytool log "$(cat mac/.build/releases/Pica-.../notary-submission-id.txt)" --keychain-profile pica-notary
 ```
 
+## Connecting the AI service
+
+Deploy and verify the service following [`service/README.md`](../service/README.md)
+before enabling subscriptions in a customer build. Set the public HTTPS service
+origin when building; it is public configuration, never an API key:
+
+```bash
+PICA_SERVICE_URL=https://api.example.com npm run app
+PICA_SERVICE_URL=https://api.example.com npm run app:release -- --release --version 0.2.0 --identity "Developer ID Application: Your Name (TEAMID)" --notary-profile pica-notary --and-publish
+```
+
+Replace the example origin with the verified Pica service. The value is embedded
+as `PicaServiceURL` in the app's Info.plist. Credentials, paths, query strings,
+fragments, and non-HTTPS origins are rejected. When it is unset, the app does not
+offer subscription signup; existing Gemini-key and on-device features still work.
+The service origin is bound to saved credentials, preventing a build pointed at a
+different service from reusing another service's tokens.
+
+For a Debug build only, `PICA_AI_SERVICE_URL=http://127.0.0.1:8080` can be supplied
+when launching the executable for local development. The Release build ignores
+that environment override. To set a public endpoint with a direct `xcodebuild`
+invocation, pass `PICA_SERVICE_URL=https://api.example.com` as a build setting.
+
+Before publishing, test an email-code login, a Stripe **test-mode** checkout,
+account refresh after payment, one Gemini response, exhausted allowance, sign-out,
+and reopening the app. Verify that cancellation still permits local editing and
+exporting, and that changing AI funding sources prompts for fresh document
+consent. Run the live-provider checks with a synthetic script. These checks are
+separate from notarization and from the offline unit/integration test suite.
+
+For the invite-only Beta release, deploy the service with `BETA_PRO_MODE=true`,
+`TRIAL_CREDITS=10000`, and `TEST_ACCOUNT_EMAILS` set to the comma-separated
+tester allowlist (omit `STRIPE_*` keys so billing remains disabled). Verify an
+invited email-code login, confirm the Mac UI shows **Pica Beta (Pro access)**
+with 10,000 free credits and no credit card prompt, verify a non-allowlisted
+email is rejected, test one Room response and one Stop/Cancel mid-stream, and
+confirm signing out still permits local editing and exporting.
+
+For the Plus/Pro release, also verify the card-free 1,000-credit trial, its
+30-day expiry and exhausted state, Plus/Pro checkout amounts and exact 30-day
+intervals, and paid renewal without a calendar-month reset. Check that a credit
+pack appears only after confirmed payment, is not granted twice on webhook
+replay, survives renewal/cancellation, and is adjusted on refund. Check plan
+changes against a paid invoice before granting additional credits. Verify both
+the included allowance and purchased balance in the Mac UI, including an account
+whose subscription has ended but still has purchased credits. Test legacy
+account responses before replacing the currently deployed service.
+
 ## First-install verification
 
 On a clean or separate macOS account, download the final DMG, open it, drag
