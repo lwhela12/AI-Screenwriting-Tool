@@ -52,6 +52,7 @@ targets:
         # the build number is the commit count, so every release is newer.
         MARKETING_VERSION: "0.1.0"
         CURRENT_PROJECT_VERSION: "1"
+        PICA_SERVICE_URL: ""
         # Sparkle updates. The feed is the appcast attached to the latest
         # GitHub release. Paste the public key printed by Sparkle's
         # generate_keys here (see RELEASING.md); until then the updater stays

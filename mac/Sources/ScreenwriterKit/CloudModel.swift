@@ -37,12 +37,28 @@ public enum CloudModel {
 
     /// The chosen model, or the default when nothing has been chosen.
     public static var model: String {
+        if provider == "pica" { return ManagedAIState.account?.model ?? "Pica smart features" }
         let value = UserDefaults.standard.string(forKey: Keys.model)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         return value.isEmpty ? defaultModel : value
     }
 
     public static func availability() -> Availability {
         migrateLegacySettings()
+        if provider == "pica" {
+            guard ManagedAIConfiguration.serviceURL != nil else {
+                return Availability(available: false, provider: provider, model: nil, reason: "Pica plans are not available in this build yet.")
+            }
+            guard ManagedAIState.signedIn else {
+                return Availability(available: false, provider: provider, model: nil, reason: "Sign in to Pica smart features in Settings.")
+            }
+            guard let account = ManagedAIState.account, account.subscription.canUseAI else {
+                return Availability(available: false, provider: provider, model: nil, reason: "Check your Pica plan or trial in Settings.")
+            }
+            guard account.usage.totalRemaining > 0 else {
+                return Availability(available: false, provider: provider, model: account.model, reason: "Your Pica credits are used up. Check plans and prepaid credits in Settings.")
+            }
+            return Availability(available: true, provider: provider, model: account.model, reason: nil)
+        }
         guard UserDefaults.standard.bool(forKey: Keys.hasKey) else {
             return Availability(available: false, provider: provider, model: nil, reason: "Add a Gemini API key in Settings to read whole scripts.")
         }
@@ -52,6 +68,9 @@ public enum CloudModel {
     /// One answer from the configured cloud model. `turns` carries a conversation
     /// (the last turn is the writer's); `onChunk` receives text as it streams.
     public static func respond(instructions: String, turns: [ChatTurn], json: Bool, onChunk: (@Sendable (String) -> Void)? = nil) async throws -> String {
+        if provider == "pica" {
+            return try await ManagedAIClient.shared.respond(instructions: instructions, turns: turns, json: json, onChunk: onChunk)
+        }
         let model = model
         // The Keychain read stays off the main thread: it can prompt, and must never freeze the window.
         let key = await Task.detached { Keychain.load(GeminiClient.keychainAccount) }.value
@@ -98,24 +117,57 @@ public enum CloudModel {
         return ok
     }
 
+    /// In-memory consents for the current app session, preventing repeat prompts on
+    /// unsaved scripts or immediate follow-up calls (such as Room conversation titles).
+    @MainActor private static var sessionConsents = Set<String>()
+
+    public static func consentIdentifier(for documentKey: String, provider: String = provider, serviceURL: String = ManagedAIConfiguration.serviceURL?.absoluteString ?? "", email: String = ManagedAIState.account?.email ?? "") -> String {
+        provider == "pica" ? "cloud.pica-consent.\(serviceURL).\(email).\(documentKey)" : Keys.consent(for: documentKey)
+    }
+
+    @MainActor
+    public static func hasSessionConsent(for documentKey: String?) -> Bool {
+        guard let documentKey else { return false }
+        let key = consentIdentifier(for: documentKey)
+        if sessionConsents.contains(key) { return true }
+        return !documentKey.hasPrefix("unsaved-") && UserDefaults.standard.bool(forKey: key)
+    }
+
+    @MainActor
+    public static func recordConsent(for documentKey: String?, persistAcrossLaunches: Bool) {
+        guard let documentKey else { return }
+        let key = consentIdentifier(for: documentKey)
+        sessionConsents.insert(key)
+        if persistAcrossLaunches && !documentKey.hasPrefix("unsaved-") {
+            UserDefaults.standard.set(true, forKey: key)
+        }
+    }
+
+    @MainActor
+    public static func resetSessionConsentsForTesting() {
+        sessionConsents.removeAll()
+    }
+
     /// Ask once per document before its text leaves the Mac.
     @MainActor
     public static func confirmSending(documentKey: String?, title: String) -> Bool {
-        if let documentKey, UserDefaults.standard.bool(forKey: Keys.consent(for: documentKey)) { return true }
+        // A previous direct-to-Google consent never authorizes sharing through Pica's service.
+        if hasSessionConsent(for: documentKey) { return true }
+        let isSavedFile = documentKey.map { !$0.hasPrefix("unsaved-") } ?? false
         let alert = NSAlert()
-        alert.messageText = "Send “\(title)” to Google Gemini?"
-        alert.informativeText = "The whole script is sent to Google with your API key so the model can read it. Google's API terms apply. Nothing is sent for the on-device features."
+        alert.messageText = provider == "pica" ? "Use a Pica smart feature for “\(title)”?" : "Send “\(title)” to Google Gemini?"
+        alert.informativeText = provider == "pica"
+            ? "The text selected for this smart feature, including the script and story context it needs, is sent to Google Gemini AI through Pica. This uses Pica credits. Your document stays on your Mac; on-device features send nothing."
+            : "The whole script is sent to Google with your API key so the model can read it. Google's API terms apply. Nothing is sent for the on-device features."
         alert.addButton(withTitle: "Send")
         alert.addButton(withTitle: "Cancel")
-        if documentKey != nil {
+        if isSavedFile {
             alert.showsSuppressionButton = true
             alert.suppressionButton?.title = "Don't ask again for this script"
         }
         let response = alert.runModal()
         guard response == .alertFirstButtonReturn else { return false }
-        if let documentKey, alert.suppressionButton?.state == .on {
-            UserDefaults.standard.set(true, forKey: Keys.consent(for: documentKey))
-        }
+        recordConsent(for: documentKey, persistAcrossLaunches: alert.suppressionButton?.state == .on)
         return true
     }
 }
@@ -132,6 +184,7 @@ public enum Keychain {
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
             kSecAttrAccount as String: account,
+            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
             kSecValueData as String: Data(value.utf8)
         ]
         return SecItemAdd(query as CFDictionary, nil) == errSecSuccess
@@ -160,12 +213,19 @@ public enum Keychain {
 
     @discardableResult
     public static func delete(_ account: String) -> Bool {
+        let primary = delete(account, service: service)
+        let legacy = delete(account, service: legacyService)
+        return primary && legacy
+    }
+
+    private static func delete(_ account: String, service: String) -> Bool {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
             kSecAttrAccount as String: account
         ]
-        return SecItemDelete(query as CFDictionary) == errSecSuccess
+        let status = SecItemDelete(query as CFDictionary)
+        return status == errSecSuccess || status == errSecItemNotFound
     }
 }
 

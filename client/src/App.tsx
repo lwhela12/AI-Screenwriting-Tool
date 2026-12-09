@@ -15,11 +15,11 @@ import type { BeatBoardData } from './components/beats';
 import { RoomView } from './components/RoomView';
 import { BoardAway, BoardWindow, notifyBoardClosed, openBoardWindow } from './components/BoardWindow';
 import type { RoomData, RoomSession } from './components/room';
-import { captureDraft, createDraft, initializeDrafts, renameDraft, switchDraft } from './drafts';
+import { captureDraft, createDraft, deleteDraft, initializeDrafts, renameDraft, switchDraft } from './drafts';
 import { DraftMenu } from './components/DraftMenu';
 import { isHosted, installHostApi, postToHost, serializeDocument, HostDocument } from './host';
 import { openSearch } from './components/editor-v2/plugins/search';
-import { undo, redo } from 'prosemirror-history';
+import { undo, redo, undoNoScroll, redoNoScroll } from 'prosemirror-history';
 import { SidebarIcon, InspectorIcon, SearchIcon, FocusIcon, DocIcon, GridIcon, BoardIcon, ReportIcon, ExportIcon, FolderIcon, PaletteIcon, RoomIcon } from './icons';
 import './theme.css';
 import './App.css';
@@ -54,6 +54,12 @@ type SaveState = { kind: 'clean'; at?: Date } | { kind: 'dirty' } | { kind: 'sav
 
 const HOSTED = isHosted();
 const AUTOSAVE_DELAY_MS = 3000;
+const HOST_SYNC_THROTTLE_MS = 150;
+const BEAT_HISTORY_LIMIT = 50;
+
+function cloneBeatsSnapshot(value: BeatBoardData | null): BeatBoardData | null {
+  return value ? (JSON.parse(JSON.stringify(value)) as BeatBoardData) : null;
+}
 
 function describeSave(state: SaveState): { text: string; className: string } {
   const time = (d: Date) => d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -90,6 +96,8 @@ function writePref(key: string, value: string) {
 
 export const App: React.FC = () => {
   const [activeView, setActiveView] = useState<ViewType>('editor');
+  const activeViewRef = useRef<ViewType>(activeView);
+  activeViewRef.current = activeView;
   const [currentProject, setCurrentProject] = useState<ScreenplayProject | null>(null);
   const [showProjectManager, setShowProjectManager] = useState(!HOSTED);
   const [hostGeneration, setHostGeneration] = useState(0);
@@ -125,11 +133,15 @@ export const App: React.FC = () => {
 
   // Latest editor state lives in refs so the save routine never closes over stale data.
   const contentRef = useRef<string>('');
-  const beatsRef = useRef<any>(null);
+  const beatsRef = useRef<BeatBoardData | null>(null);
+  const beatsHistoryRef = useRef<{ past: (BeatBoardData | null)[]; future: (BeatBoardData | null)[] }>({ past: [], future: [] });
   const outlineRef = useRef<any>(null);
   const dirtyRef = useRef(false);
   const savingRef = useRef(false);
   const autosaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const hostSyncTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const hostDirtyRef = useRef(false);
+  const lastHostSyncAt = useRef(0);
   const currentProjectRef = useRef<ScreenplayProject | null>(null);
   currentProjectRef.current = currentProject;
 
@@ -140,8 +152,18 @@ export const App: React.FC = () => {
     return captureDraft({ ...project, content: contentRef.current, beats: beatsRef.current, room: roomRef.current, outline: outlineRef.current });
   };
 
+  const clearHostSync = (resetThrottle = true) => {
+    if (hostSyncTimer.current) {
+      clearTimeout(hostSyncTimer.current);
+      hostSyncTimer.current = null;
+    }
+    hostDirtyRef.current = false;
+    if (resetThrottle) lastHostSyncAt.current = 0;
+  };
+
   const resetDraftViews = () => {
     roomSessionRef.current = {};
+    beatsHistoryRef.current = { past: [], future: [] };
     sessionRef.current++;
     setHostGeneration(sessionRef.current);
     setEditorState(null);
@@ -155,13 +177,58 @@ export const App: React.FC = () => {
     writePref('ui.theme', theme);
   }, [theme]);
 
+  /** In the native app the host owns the file: every change is handed over as the serialized document. */
+  const hostDocument = (): HostDocument | null => {
+    const project = currentSnapshot();
+    if (!project) return null;
+    return { title: project.title, author: project.author || '', contact: project.contact || '', content: project.content, beats: project.beats, room: project.room, outline: project.outline, drafts: project.drafts };
+  };
+
+  const syncHostSnapshot = useCallback((resetThrottle = false): boolean => {
+    clearHostSync(resetThrottle);
+    try {
+      const doc = hostDocument();
+      if (doc) postToHost({ type: 'changed', text: serializeDocument(doc) });
+      if (!resetThrottle) lastHostSyncAt.current = Date.now();
+      dirtyRef.current = false;
+      setSaveState({ kind: 'clean', at: new Date() });
+      return true;
+    } catch (error) {
+      dirtyRef.current = true;
+      setSaveState({ kind: 'error', message: (error as Error).message });
+      return false;
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const flushHostSync = useCallback(() => {
+    if (HOSTED && hostDirtyRef.current && currentProjectRef.current) {
+      syncHostSnapshot(true);
+    }
+  }, [syncHostSnapshot]);
+
   const markDirty = useCallback(() => {
     dirtyRef.current = true;
     setSaveState(prev => (prev.kind === 'saving' ? prev : { kind: 'dirty' }));
-    // NSDocument owns disk autosave. Keep its snapshot current immediately so
-    // native Save/Save As/Close cannot act on the previous browser debounce.
+    // NSDocument owns disk autosave. Sync immediately on the leading edge and
+    // coalesce rapid keystroke bursts onto a short trailing flush.
     if (HOSTED) {
-      void save();
+      const now = Date.now();
+      const elapsed = now - lastHostSyncAt.current;
+      if (elapsed >= HOST_SYNC_THROTTLE_MS && !hostSyncTimer.current) {
+        syncHostSnapshot(false);
+      } else {
+        hostDirtyRef.current = true;
+        if (!hostSyncTimer.current) {
+          const wait = Math.max(0, HOST_SYNC_THROTTLE_MS - elapsed);
+          hostSyncTimer.current = setTimeout(() => {
+            hostSyncTimer.current = null;
+            if (hostDirtyRef.current && currentProjectRef.current) {
+              syncHostSnapshot(false);
+            }
+          }, wait);
+        }
+      }
       return;
     }
     if (autosaveTimer.current) clearTimeout(autosaveTimer.current);
@@ -170,30 +237,13 @@ export const App: React.FC = () => {
       void save();
     }, AUTOSAVE_DELAY_MS);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  /** In the native app the host owns the file: every change is handed over as the serialized document. */
-  const hostDocument = (): HostDocument | null => {
-    const project = currentSnapshot();
-    if (!project) return null;
-    return { title: project.title, author: project.author || '', contact: project.contact || '', content: project.content, beats: project.beats, room: project.room, outline: project.outline, drafts: project.drafts };
-  };
+  }, [syncHostSnapshot]);
 
   const save = useCallback(async (): Promise<boolean> => {
     const project = currentProjectRef.current;
     if (!project) return true;
     if (HOSTED) {
-      try {
-        const doc = hostDocument();
-        if (doc) postToHost({ type: 'changed', text: serializeDocument(doc) });
-        dirtyRef.current = false;
-        setSaveState({ kind: 'clean', at: new Date() });
-        return true;
-      } catch (error) {
-        dirtyRef.current = true;
-        setSaveState({ kind: 'error', message: (error as Error).message });
-        return false;
-      }
+      return syncHostSnapshot(true);
     }
     if (!dirtyRef.current) return true;
     if (savingRef.current) return false;
@@ -256,15 +306,19 @@ export const App: React.FC = () => {
       },
       toggleBoardWindow: () => (boardWindowRef.current ? dockBoard() : popOutBoard()),
       boardClosed: () => notifyBoardClosed(),
-      getDocument: hostDocument,
+      getDocument: () => {
+        flushHostSync();
+        return hostDocument();
+      },
       loadDocument: (doc: HostDocument) => {
+        clearHostSync(true);
         const now = new Date().toISOString();
         const project: ScreenplayProject = initializeDrafts({ ...doc, id: `host-${Date.now()}`, title: doc.title || 'Untitled', createdAt: now, updatedAt: now });
         currentProjectRef.current = project;
         setCurrentProject(project);
         contentRef.current = project.content;
-        beatsRef.current = project.beats ?? null;
-        setBeats(project.beats ?? null);
+        beatsRef.current = (project.beats as BeatBoardData | null) ?? null;
+        setBeats((project.beats as BeatBoardData | null) ?? null);
         roomRef.current = project.room ?? null;
         setRoom(project.room ?? null);
         outlineRef.current = project.outline ?? null;
@@ -280,6 +334,7 @@ export const App: React.FC = () => {
         setTheme(name);
       },
       exportAs: format => {
+        flushHostSync();
         const project = currentProjectRef.current;
         if (!project) return;
         const current = currentSnapshot()!;
@@ -293,12 +348,13 @@ export const App: React.FC = () => {
   }, []);
 
   const handleProjectSelect = (selected: ScreenplayProject) => {
+    clearHostSync(true);
     const project = initializeDrafts(selected);
     setCurrentProject(project);
     currentProjectRef.current = project;
     contentRef.current = project.content;
-    beatsRef.current = project.beats ?? null;
-    setBeats(project.beats ?? null);
+    beatsRef.current = (project.beats as BeatBoardData | null) ?? null;
+    setBeats((project.beats as BeatBoardData | null) ?? null);
     roomRef.current = project.room ?? null;
     setRoom(project.room ?? null);
     outlineRef.current = project.outline ?? null;
@@ -326,8 +382,8 @@ export const App: React.FC = () => {
       currentProjectRef.current = next;
       setCurrentProject(next);
       contentRef.current = next.content;
-      beatsRef.current = next.beats ?? null;
-      setBeats(next.beats ?? null);
+      beatsRef.current = (next.beats as BeatBoardData | null) ?? null;
+      setBeats((next.beats as BeatBoardData | null) ?? null);
       roomRef.current = next.room ?? null;
       setRoom(next.room ?? null);
       outlineRef.current = next.outline ?? null;
@@ -357,9 +413,34 @@ export const App: React.FC = () => {
 
   const handleBeatsChange = (data: BeatBoardData) => {
     if (JSON.stringify(data) === JSON.stringify(beatsRef.current)) return;
+    const history = beatsHistoryRef.current;
+    history.past.push(cloneBeatsSnapshot(beatsRef.current));
+    if (history.past.length > BEAT_HISTORY_LIMIT) history.past.shift();
+    history.future = [];
     beatsRef.current = data;
     setBeats(data);
     markDirty();
+  };
+
+  const stepBeatsHistory = (which: 'undo' | 'redo') => {
+    const history = beatsHistoryRef.current;
+    if (which === 'undo') {
+      if (history.past.length === 0) return;
+      const previous = history.past.pop() ?? null;
+      history.future.push(cloneBeatsSnapshot(beatsRef.current));
+      if (history.future.length > BEAT_HISTORY_LIMIT) history.future.shift();
+      beatsRef.current = previous;
+      setBeats(previous);
+      markDirty();
+    } else {
+      if (history.future.length === 0) return;
+      const next = history.future.pop() ?? null;
+      history.past.push(cloneBeatsSnapshot(beatsRef.current));
+      if (history.past.length > BEAT_HISTORY_LIMIT) history.past.shift();
+      beatsRef.current = next;
+      setBeats(next);
+      markDirty();
+    }
   };
 
   const handleRoomChange = (data: RoomData) => {
@@ -435,18 +516,34 @@ export const App: React.FC = () => {
   };
 
   /**
-   * Undo/redo from the native Edit menu. The script's own history when the
-   * page is the target; the browser's when a plain field (synopsis, search)
-   * has focus.
+   * Undo/redo from the native Edit menu or keyboard shortcuts. Scoped to the
+   * active view/window so non-script views never mutate unseen screenplay text.
    */
-  const historyCommand = (which: 'undo' | 'redo') => {
+  const historyCommand = (which: 'undo' | 'redo', fromBoardWindow = false) => {
     const board = boardWindowRef.current;
-    // Typing in a card in the board's window: that window's field history.
-    const doc = board && !board.closed && board.document.hasFocus() ? board.document : document;
+    const inBoardWindow = fromBoardWindow || Boolean(board && !board.closed && board.document.hasFocus());
+    const doc = inBoardWindow && board ? board.document : document;
     const active = doc.activeElement as HTMLElement | null;
     const view = editorViewRef.current;
+
+    if (active?.dataset?.pmHistory === 'true') {
+      if (view) (which === 'undo' ? undoNoScroll : redoNoScroll)(view.state, view.dispatch);
+      return;
+    }
     if (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA')) {
-      doc.execCommand(which);
+      doc.execCommand?.(which);
+      return;
+    }
+    const currentView = activeViewRef.current;
+    if (inBoardWindow || currentView === 'board' || (currentView === 'room' && Boolean(active?.closest('.beat-board')))) {
+      stepBeatsHistory(which);
+      return;
+    }
+    if (currentView === 'outline') {
+      if (view) (which === 'undo' ? undoNoScroll : redoNoScroll)(view.state, view.dispatch);
+      return;
+    }
+    if (currentView === 'room' || currentView === 'reports') {
       return;
     }
     if (!view) return;
@@ -454,9 +551,10 @@ export const App: React.FC = () => {
     view.focus();
   };
 
-  // Global keys: save, focus mode.
+  // Global keys: save, undo/redo scoping, focus mode.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      if (event.isComposing || event.keyCode === 229) return;
       const mod = event.metaKey || event.ctrlKey;
       if (mod && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 's') {
         event.preventDefault();
@@ -467,6 +565,17 @@ export const App: React.FC = () => {
         void save().then(saved => {
           if (HOSTED && saved) postToHost({ type: 'save' });
         });
+      } else if (mod && !event.altKey && event.key.toLowerCase() === 'z') {
+        const fromBoard = Boolean(boardWindow && event.currentTarget === boardWindow);
+        const doc = fromBoard && boardWindow ? boardWindow.document : document;
+        const active = doc.activeElement as HTMLElement | null;
+        if (activeViewRef.current === 'editor' && active?.closest?.('.ProseMirror')) return;
+        if (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA') && active.dataset.pmHistory !== 'true') {
+          return;
+        }
+        event.preventDefault();
+        event.stopPropagation();
+        historyCommand(event.shiftKey ? 'redo' : 'undo', fromBoard);
       } else if (mod && event.shiftKey && event.key.toLowerCase() === 'f') {
         event.preventDefault();
         setFocusMode(f => !f);
@@ -484,24 +593,37 @@ export const App: React.FC = () => {
     const targets = boardWindow ? [window, boardWindow] : [window];
     targets.forEach(t => t.addEventListener('keydown', onKeyDown, true));
     return () => targets.forEach(t => t.removeEventListener('keydown', onKeyDown, true));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [save, focusMode, boardWindow]);
 
   useEffect(() => {
     const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      flushHostSync();
       if (dirtyRef.current || savingRef.current) {
         event.preventDefault();
         event.returnValue = '';
       }
     };
+    const onBlur = () => flushHostSync();
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') flushHostSync();
+    };
     window.addEventListener('beforeunload', onBeforeUnload);
-    return () => window.removeEventListener('beforeunload', onBeforeUnload);
-  }, []);
+    window.addEventListener('blur', onBlur);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      window.removeEventListener('beforeunload', onBeforeUnload);
+      window.removeEventListener('blur', onBlur);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
+  }, [flushHostSync]);
 
   useEffect(
     () => () => {
       if (autosaveTimer.current) clearTimeout(autosaveTimer.current);
+      flushHostSync();
     },
-    []
+    [flushHostSync]
   );
 
   // The title sits over the page, not in the middle of the toolbar's spare
@@ -570,6 +692,7 @@ export const App: React.FC = () => {
                 onCreate={() => changeDraft(createDraft)}
                 onSelect={id => changeDraft(project => switchDraft(project, id))}
                 onRename={name => changeDraft(project => renameDraft(project, name), false)}
+                onDelete={id => changeDraft(project => deleteDraft(project, id))}
               />
             ) : (
               <span className="toolbar-title-text">{currentProject?.title || 'Untitled'}</span>
@@ -680,7 +803,7 @@ export const App: React.FC = () => {
         </button>
       )}
       {showExportDialog && currentProject && (
-        <ExportDialog project={{ ...currentProject, content: contentRef.current || currentProject.content }} onClose={() => setShowExportDialog(false)} />
+        <ExportDialog project={currentSnapshot()!} onClose={() => setShowExportDialog(false)} />
       )}
     </div>
   );

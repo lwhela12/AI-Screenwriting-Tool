@@ -1,9 +1,11 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { EditorState } from 'prosemirror-state';
 import { pageViewKey } from './editor-v2/plugins/pageView';
 import { buildReport, charactersCSV, scenesCSV, ScriptReport } from './editor-v2/reports';
 import { SceneInfo } from './editor-v2/scenes';
-import { openHostSettings } from '../host';
+import { formatClock, formatRuntime, totalSeconds } from './editor-v2/runtime';
+import RuntimeReport from './RuntimeReport';
+import { isHosted, openHostSettings, sendFileToHost } from '../host';
 import { useCloudAvailability, continuityReport, cachedContinuity, ContinuityReport } from '../ai';
 import { SparkleIcon } from '../icons';
 import './Reports.css';
@@ -13,10 +15,14 @@ interface ReportsViewProps {
   onOpenScene: (scene: SceneInfo) => void;
 }
 
-type Section = 'characters' | 'scenes' | 'matrix' | 'dialogue' | 'continuity';
+type Section = 'characters' | 'scenes' | 'matrix' | 'dialogue' | 'runtime' | 'continuity';
 
 function download(name: string, text: string) {
   const blob = new Blob([text], { type: 'text/csv' });
+  if (isHosted()) {
+    void sendFileToHost(name, blob);
+    return;
+  }
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
@@ -45,19 +51,29 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ state, onOpenScene }) 
   const [continuity, setContinuity] = useState<ContinuityReport | null>(() => cachedContinuity(state.doc));
   const [reading, setReading] = useState(false);
   const [readError, setReadError] = useState<string | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => () => abortRef.current?.abort(), []);
 
   const readScript = async () => {
     if (reading) return;
+    const controller = new AbortController();
+    abortRef.current = controller;
     setReading(true);
     setReadError(null);
     try {
-      setContinuity(await continuityReport(state.doc));
+      setContinuity(await continuityReport(state.doc, controller.signal));
     } catch (err) {
-      const message = (err as Error).message;
-      if (message !== 'Cancelled.') setReadError(message);
+      const e = err as Error;
+      if (e?.name !== 'AbortError' && e?.message !== 'Cancelled.') setReadError(e.message);
     } finally {
+      if (abortRef.current === controller) abortRef.current = null;
       setReading(false);
     }
+  };
+
+  const cancelReading = () => {
+    abortRef.current?.abort();
   };
 
   /** A scene number from the report → link into the script. */
@@ -83,6 +99,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ state, onOpenScene }) 
               ['scenes', 'Scenes'],
               ['matrix', 'Who is in which scene'],
               ['dialogue', 'Dialogue'],
+              ['runtime', 'Running time'],
               ['continuity', 'Continuity']
             ] as [Section, string][]
           ).map(([id, label]) => (
@@ -92,7 +109,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ state, onOpenScene }) 
           ))}
         </nav>
         <span className="reports-summary">
-          {report.pages} pages · {report.sceneCount} scenes · {report.characters.length} speaking parts · {report.words.toLocaleString()} words
+          {report.pages} pages · about {formatRuntime(totalSeconds(report.timing))} · {report.sceneCount} scenes · {report.characters.length} speaking parts · {report.words.toLocaleString()} words
         </span>
         </div>
 
@@ -176,6 +193,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ state, onOpenScene }) 
                   <th>Cast</th>
                   <th className="num">Dialogue words</th>
                   <th className="num">Action words</th>
+                  <th className="num">Est. time</th>
                 </tr>
               </thead>
               <tbody>
@@ -196,6 +214,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ state, onOpenScene }) 
                       <td className="cast">{s.cast.join(', ')}</td>
                       <td className="num">{s.dialogueWords}</td>
                       <td className="num">{s.actionWords}</td>
+                      <td className="num">{formatClock(totalSeconds(s.scene.timing))}</td>
                     </tr>
                   ))}
               </tbody>
@@ -243,15 +262,24 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ state, onOpenScene }) 
           </section>
         )}
 
+        {section === 'runtime' && <RuntimeReport report={report} sceneNumber={sceneNumber} onOpenScene={onOpenScene} />}
+
         {section === 'continuity' && (
           <section>
             <div className="reports-section-head">
               <h2>Continuity</h2>
               {cloud.available && (
-                <button className="ui-button outlined" onClick={readScript} disabled={reading}>
-                  <SparkleIcon />
-                  <span>{reading ? 'Reading the script…' : continuity ? 'Read again' : 'Read the script'}</span>
-                </button>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <button type="button" className="ui-button outlined" onClick={readScript} disabled={reading}>
+                    <SparkleIcon />
+                    <span>{reading ? 'Reading the script…' : continuity ? 'Read again' : 'Read the script'}</span>
+                  </button>
+                  {reading && (
+                    <button type="button" className="ui-button" onClick={cancelReading}>
+                      Cancel
+                    </button>
+                  )}
+                </div>
               )}
             </div>
             {!cloud.available && (
@@ -261,7 +289,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ state, onOpenScene }) 
                   the script is sent only when you ask, and only after you confirm.
                 </p>
                 <p className="continuity-reason">{cloud.reason}</p>
-                <button className="ui-button outlined" onClick={openHostSettings}>
+                <button type="button" className="ui-button outlined" onClick={openHostSettings}>
                   Open Settings
                 </button>
               </div>
@@ -269,11 +297,11 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ state, onOpenScene }) 
             {cloud.available && !continuity && !reading && !readError && (
               <p className="continuity-intro">
                 Reads all {report.pages} pages with {cloud.model} and lists contradictions with the lines in question, plus what the script establishes about each character. The
-                script is sent to {cloud.provider === 'gemini' ? 'Google' : cloud.provider} after you confirm.
+                script is sent to {cloud.provider === 'pica' ? 'Google Gemini through Pica' : 'Google Gemini'} after you confirm.
               </p>
             )}
             {reading && <p className="continuity-intro">Reading {report.pages} pages… this usually takes under a minute.</p>}
-            {readError && <p className="continuity-error">{readError}</p>}
+            {readError && <p className="continuity-error" role="alert">{readError}</p>}
             {continuity && (
               <>
                 <h3>Findings</h3>

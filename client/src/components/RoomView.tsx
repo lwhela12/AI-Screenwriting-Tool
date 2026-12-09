@@ -172,11 +172,14 @@ export const RoomView: React.FC<RoomViewProps> = ({ view, state, title, data, on
   // The mode of the request in flight, which may be a step (beats, scenes) rather than the conversation's mode.
   const [streamingMode, setStreamingMode] = useState<RoomMode>('break');
   const [error, setError] = useState<string | null>(null);
+  const [settingsNotice, setSettingsNotice] = useState<string | null>(null);
   const [treatmentDraft, setTreatmentDraft] = useState<string | null>(null);
   const [treatmentOpen, setTreatmentOpen] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const composerRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const abortRef = useRef<AbortController | null>(null);
+  useEffect(() => () => abortRef.current?.abort(), []);
   const scenes = useMemo(() => scenesOf(state.doc), [state]);
   const current = sceneAt(scenes, state.selection.from);
   const treatment = room.treatment ?? null;
@@ -185,6 +188,10 @@ export const RoomView: React.FC<RoomViewProps> = ({ view, state, title, data, on
   const layout = pageViewKey.getState(state)?.layout;
   // Plotting needs a treatment; fall back when it goes away.
   const activeMode: RoomMode = mode === 'plot' && !treatment ? 'break' : mode;
+
+  const showAccountSettings = () => {
+    setSettingsNotice(openHostSettings() ? null : 'Pica account settings are available in the Pica Mac app.');
+  };
 
   // New messages scroll to the bottom; coming back to the view returns to where the writer was.
   const restoredScroll = useRef(false);
@@ -243,6 +250,8 @@ export const RoomView: React.FC<RoomViewProps> = ({ view, state, title, data, on
   const send = async (text: string, as: RoomMode = activeMode) => {
     const message = text.trim();
     if (!message || streaming !== null || !cloud.available) return;
+    const controller = new AbortController();
+    abortRef.current = controller;
     const mode = as;
     const now = new Date().toISOString();
     const base = conversation ?? newConversation();
@@ -258,7 +267,8 @@ export const RoomView: React.FC<RoomViewProps> = ({ view, state, title, data, on
       const full = await requestAI(instructions, '', {
         tier: 'cloud',
         messages: roomTurns(base.messages, message),
-        onChunk: (_delta, soFar) => setStreaming(soFar)
+        onChunk: (_delta, soFar) => setStreaming(soFar),
+        signal: controller.signal
       });
       const reply: RoomMessage = { id: newRoomId('msg'), role: 'room', text: full, at: new Date().toISOString(), mode };
       const parsed = parseReply(full, mode === 'beats' ? 'beats' : 'proposals');
@@ -288,12 +298,17 @@ export const RoomView: React.FC<RoomViewProps> = ({ view, state, title, data, on
       }
       void summarize(done);
     } catch (err) {
-      const text = (err as Error).message;
-      if (text !== 'Cancelled.') setError(text);
+      const e = err as Error;
+      if (e?.name !== 'AbortError' && e?.message !== 'Cancelled.') setError(e.message);
     } finally {
+      if (abortRef.current === controller) abortRef.current = null;
       setStreaming(null);
       composerRef.current?.focus();
     }
+  };
+
+  const stopStreaming = () => {
+    abortRef.current?.abort();
   };
 
   /** Show another conversation; a conversation with nothing in it is dropped on the way out. */
@@ -444,27 +459,35 @@ export const RoomView: React.FC<RoomViewProps> = ({ view, state, title, data, on
           const isActive = c.id === conversation?.id;
           const kept = c.proposals.filter(p => p.status === 'kept').length;
           return (
-            <div key={c.id} className={`conversation-row${isActive ? ' active' : ''}`} onClick={() => showConversation(c.id)} role="button" tabIndex={0}>
-              <div className="conversation-title">{conversationLabel(c)}</div>
-              <div className="conversation-meta">
-                {dateLabel(c.updatedAt || c.createdAt)}
-                {c.messages.length > 0 && ` · ${Math.ceil(c.messages.length / 2)} ${c.messages.length > 2 ? 'exchanges' : 'exchange'}`}
-                {kept > 0 && ` · ${kept} kept`}
-              </div>
-              {c.summary && <div className="conversation-summary">{c.summary}</div>}
+            <div key={c.id} className={`conversation-row${isActive ? ' active' : ''}`}>
+              <button
+                type="button"
+                className="conversation-select"
+                onClick={() => showConversation(c.id)}
+                disabled={streaming !== null}
+                aria-current={isActive ? 'true' : undefined}
+              >
+                <div className="conversation-title">{conversationLabel(c)}</div>
+                <div className="conversation-meta">
+                  {dateLabel(c.updatedAt || c.createdAt)}
+                  {c.messages.length > 0 && ` · ${Math.ceil(c.messages.length / 2)} ${c.messages.length > 2 ? 'exchanges' : 'exchange'}`}
+                  {kept > 0 && ` · ${kept} kept`}
+                </div>
+                {c.summary && <div className="conversation-summary">{c.summary}</div>}
+              </button>
               {isActive && c.messages.length > 0 && (
-                <div className="conversation-actions" onClick={e => e.stopPropagation()}>
+                <div className="conversation-actions">
                   {confirmDelete === c.id ? (
                     <>
-                      <button className="ui-button mini danger" onClick={() => deleteConversation(c.id)}>
+                      <button type="button" className="ui-button mini danger" onClick={() => deleteConversation(c.id)}>
                         Delete conversation
                       </button>
-                      <button className="ui-button mini" onClick={() => setConfirmDelete(null)}>
+                      <button type="button" className="ui-button mini" onClick={() => setConfirmDelete(null)}>
                         Keep
                       </button>
                     </>
                   ) : (
-                    <button className="ui-button mini dismiss" onClick={() => setConfirmDelete(c.id)} title="Remove this conversation. Scenes and beats you kept stay in the script and on the board.">
+                    <button type="button" className="ui-button mini dismiss" onClick={() => setConfirmDelete(c.id)} title="Remove this conversation. Scenes and beats you kept stay in the script and on the board.">
                       Delete
                     </button>
                   )}
@@ -475,7 +498,11 @@ export const RoomView: React.FC<RoomViewProps> = ({ view, state, title, data, on
         })}
       </aside>
       <div className="room-conversation">
-        <div className="room-pane-toggle" role="tablist" aria-label="Right pane">
+        <div className="room-pane-toggle" role="group" aria-label="Writers’ Room controls">
+          <button className="ui-button room-account" onClick={showAccountSettings} title="Sign in, manage your Pica account, or choose how smart features connect">
+            <SparkleIcon />
+            <span>Pica account</span>
+          </button>
           <button className={`ui-button${boardPaneOpen ? ' active' : ''}`} onClick={showBoard} title={boardInWindow ? 'The beat board is in its own window: bring it forward' : 'The beat board, live: the room writes to it and you can move things while you talk'}>
             <BoardIcon />
             <span>Board{board.beats.length ? ` ${board.beats.length}` : ''}</span>
@@ -493,8 +520,8 @@ export const RoomView: React.FC<RoomViewProps> = ({ view, state, title, data, on
                 them to the board or the outline, and write the scenes. It never writes a line of the script.
               </p>
               <p className="room-setup-reason">{cloud.reason}</p>
-              <button className="ui-button outlined" onClick={openHostSettings}>
-                Open Settings
+              <button className="ui-button outlined" onClick={showAccountSettings}>
+                Open Pica account settings
               </button>
             </div>
           )}
@@ -555,18 +582,25 @@ export const RoomView: React.FC<RoomViewProps> = ({ view, state, title, data, on
               </div>
             </div>
           )}
-          {error && <div className="room-error">{error}</div>}
+          {error && (
+            <div className="room-error" role="alert">
+              <span>{error}</span>
+              <button className="ui-button mini" onClick={showAccountSettings}>Account settings</button>
+            </div>
+          )}
+          {settingsNotice && <div className="room-settings-notice" role="status">{settingsNotice}</div>}
         </div>
         <div className={`room-composer${draft.trim() ? ' has-draft' : ''}`}>
           <textarea
             ref={composerRef}
             className="ui-textarea"
             rows={1}
-            placeholder={!cloud.available ? 'Add a Gemini key in Settings to open the room.' : activeMode === 'plot' ? 'Ask for the next stretch of the treatment, or a different take on a scene…' : 'Talk about the story…'}
+            placeholder={!cloud.available ? 'Set up smart features in Settings to open the room.' : activeMode === 'plot' ? 'Ask for the next stretch of the treatment, or a different take on a scene…' : 'Talk about the story…'}
             value={draft}
             disabled={!cloud.available || streaming !== null}
             onChange={e => setDraft(e.target.value)}
             onKeyDown={e => {
+              if (e.nativeEvent.isComposing || e.keyCode === 229) return;
               if (e.key === 'Enter' && !e.shiftKey) {
                 e.preventDefault();
                 void send(draft);
@@ -641,9 +675,15 @@ export const RoomView: React.FC<RoomViewProps> = ({ view, state, title, data, on
               </div>
             </Popover>
             <span className="room-composer-spacer" />
-            <button className="ui-button icon room-send" onClick={() => send(draft)} disabled={!cloud.available || streaming !== null || !draft.trim()} title="Send (Enter; Shift-Enter for a new line)" aria-label="Send">
-              <ArrowUpIcon />
-            </button>
+            {streaming !== null ? (
+              <button type="button" className="ui-button outlined room-stop" onClick={stopStreaming}>
+                Stop
+              </button>
+            ) : (
+              <button type="button" className="ui-button icon room-send" onClick={() => send(draft)} disabled={!cloud.available || !draft.trim()} title="Send (Enter; Shift-Enter for a new line)" aria-label="Send">
+                <ArrowUpIcon />
+              </button>
+            )}
           </div>
         </div>
       </div>

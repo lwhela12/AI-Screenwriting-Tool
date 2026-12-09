@@ -118,6 +118,24 @@ export function renameDraft<T extends DraftDocument>(doc: T, name: string): T & 
   return { ...saved, drafts: { ...saved.drafts, items: saved.drafts.items.map(d => d.id === saved.drafts.activeId ? { ...d, name: trimmed } : d) } };
 }
 
+/** Delete a draft; refuses to remove the last draft and activates an adjacent one if needed. */
+export function deleteDraft<T extends DraftDocument>(doc: T, draftId: string): T & { drafts: DraftCollection } {
+  const saved = captureDraft(doc);
+  if (saved.drafts.items.length <= 1) {
+    throw new Error('Keep at least one draft in this workspace.');
+  }
+  const index = saved.drafts.items.findIndex(d => d.id === draftId);
+  if (index < 0) {
+    throw new Error('That draft could not be found.');
+  }
+  const items = saved.drafts.items.filter(d => d.id !== draftId);
+  if (draftId !== saved.drafts.activeId) {
+    return { ...saved, drafts: { ...saved.drafts, items } };
+  }
+  const next = items[Math.min(index, items.length - 1)];
+  return { ...saved, ...copyContent(next), drafts: { ...saved.drafts, activeId: next.id, items } };
+}
+
 export function activeDraftName(doc: Pick<DraftDocument, 'drafts'>): string | undefined {
   return doc.drafts?.items.find(d => d.id === doc.drafts?.activeId)?.name;
 }

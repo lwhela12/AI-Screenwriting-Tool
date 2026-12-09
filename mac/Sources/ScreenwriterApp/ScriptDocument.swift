@@ -32,6 +32,8 @@ struct ScriptDocument: FileDocument {
     /// Shown until an imported or legacy workspace is saved as a .pica document.
     var recoveredWorkspace = false
     var importedTitle: String?
+    /// Identifies an unsaved document in memory so cloud consent is asked once while open.
+    let sessionKey = "unsaved-" + UUID().uuidString
 
     var text: String {
         get { String(decoding: data, as: UTF8.self) }

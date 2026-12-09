@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { captureDraft, createDraft, initializeDrafts, readDrafts, renameDraft, switchDraft } from '../src/drafts';
+import { captureDraft, createDraft, deleteDraft, initializeDrafts, readDrafts, renameDraft, switchDraft } from '../src/drafts';
 import { documentFromText, serializeDocument, HostDocument } from '../src/host';
 import { exportFilename } from '../src/utils/exporters';
 
@@ -84,5 +84,45 @@ describe('editable workspace drafts', () => {
     }
     expect(doc.title).toBe('The Crossing');
     expect(captureDraft(doc).drafts.items).toHaveLength(2);
+  });
+
+  it('deletes drafts cleanly while refusing to delete the last remaining draft', () => {
+    const first = initializeDrafts(structuredClone(source));
+    expect(() => deleteDraft(first, first.drafts.activeId)).toThrow('at least one draft');
+
+    const second = createDraft({ ...first, content: content('Draft 1 saved.') });
+    const third = createDraft({
+      ...second,
+      title: 'Draft 2 Title',
+      author: 'Second Author',
+      contact: '2@example.com',
+      content: content('Draft 2 saved.'),
+      beats: { version: 2, beats: [{ id: 'b2', title: 'Midpoint', scenes: [2] }] },
+      room: { version: 2, conversations: [{ id: 'c2', messages: [{ text: 'Room 2' }] }] },
+      outline: { notes: ['Act two'] }
+    });
+    const modifiedThird = { ...third, title: 'Draft 3 Title', content: content('Draft 3 live.') };
+
+    // Deleting a non-active draft keeps active draft and its live edits untouched.
+    const withoutFirst = deleteDraft(modifiedThird, first.drafts.activeId);
+    expect(withoutFirst.drafts.items.map(d => d.name)).toEqual(['Draft 2', 'Draft 3']);
+    expect(withoutFirst.drafts.activeId).toBe(third.drafts.activeId);
+    expect(withoutFirst.title).toBe('Draft 3 Title');
+    expect(withoutFirst.content).toBe(content('Draft 3 live.'));
+
+    // Deleting the active draft switches cleanly to the adjacent draft and restores all fields.
+    const backToSecond = deleteDraft(withoutFirst, third.drafts.activeId);
+    expect(backToSecond.drafts.items).toHaveLength(1);
+    expect(backToSecond.drafts.activeId).toBe(second.drafts.activeId);
+    expect(backToSecond.title).toBe('Draft 2 Title');
+    expect(backToSecond.author).toBe('Second Author');
+    expect(backToSecond.contact).toBe('2@example.com');
+    expect(backToSecond.content).toBe(content('Draft 2 saved.'));
+    expect(backToSecond.beats).toEqual({ version: 2, beats: [{ id: 'b2', title: 'Midpoint', scenes: [2] }] });
+    expect(backToSecond.room).toEqual({ version: 2, conversations: [{ id: 'c2', messages: [{ text: 'Room 2' }] }] });
+    expect(backToSecond.outline).toEqual({ notes: ['Act two'] });
+
+    expect(() => deleteDraft(backToSecond, backToSecond.drafts.activeId)).toThrow('at least one draft');
+    expect(() => deleteDraft(withoutFirst, 'missing')).toThrow('could not be found');
   });
 });

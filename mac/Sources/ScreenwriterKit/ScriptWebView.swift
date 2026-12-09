@@ -47,6 +47,8 @@ public enum HostEvent {
     case wrapCheck([String: Any])
     /// The page produced a file to save (an export).
     case export(filename: String, mime: String, data: Data)
+    /// An imported file (such as an encrypted or scanned PDF) could not be read.
+    case importError(String)
     /// The page asked for the Settings window (to add a cloud key).
     case openSettings
 }
@@ -77,12 +79,22 @@ public final class WebBundleSchemeHandler: NSObject, WKURLSchemeHandler {
         self.directory = directory
     }
 
-    public func webView(_ webView: WKWebView, start task: WKURLSchemeTask) {
-        guard let url = task.request.url else { return }
-        var path = url.path
+    public static func resolveFile(in directory: URL, requestPath: String) -> URL? {
+        var path = requestPath
         if path.isEmpty || path == "/" { path = "/index.html" }
-        let file = directory.appendingPathComponent(String(path.dropFirst()))
-        guard let data = try? Data(contentsOf: file) else {
+        let rootDir = directory.standardizedFileURL.resolvingSymlinksInPath()
+        let relative = String(path.drop(while: { $0 == "/" }))
+        guard !relative.isEmpty else { return nil }
+        let candidate = rootDir.appendingPathComponent(relative).standardizedFileURL.resolvingSymlinksInPath()
+        let prefix = rootDir.path.hasSuffix("/") ? rootDir.path : rootDir.path + "/"
+        guard candidate.path.hasPrefix(prefix) else { return nil }
+        return candidate
+    }
+
+    public func webView(_ webView: WKWebView, start task: WKURLSchemeTask) {
+        guard let url = task.request.url,
+              let file = Self.resolveFile(in: directory, requestPath: url.path),
+              let data = try? Data(contentsOf: file) else {
             task.didFailWithError(NSError(domain: NSURLErrorDomain, code: NSURLErrorFileDoesNotExist))
             return
         }
@@ -122,6 +134,7 @@ public final class ScriptBridge: NSObject, WKScriptMessageHandler, WKNavigationD
     private var boardWindow: BoardWindow?
     private var boardTitleObservation: NSKeyValueObservation?
     private var theme = "paper"
+    @MainActor private var aiTasks: [String: Task<Void, Never>] = [:]
 
     public override init() {
         super.init()
@@ -151,7 +164,9 @@ public final class ScriptBridge: NSObject, WKScriptMessageHandler, WKNavigationD
         });
         """
         configuration.userContentController.addUserScript(WKUserScript(source: errorScript, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        #if DEBUG
         configuration.preferences.setValue(true, forKey: "developerExtrasEnabled")
+        #endif
         configuration.defaultWebpagePreferences.allowsContentJavaScript = true
         // The View menu opens the board's window from outside a click.
         configuration.preferences.javaScriptCanOpenWindowsAutomatically = true
@@ -207,6 +222,14 @@ public final class ScriptBridge: NSObject, WKScriptMessageHandler, WKNavigationD
                     answerAI(id: id, tier: body["tier"] as? String ?? "device", json: body["json"] as? Bool ?? false, stream: body["stream"] as? Bool ?? false, instructions: body["instructions"] as? String ?? "", turns: turns)
                 }
             }
+        case "cancelAI":
+            if let id = body["id"] as? String {
+                MainActor.assumeIsolated {
+                    aiTasks.removeValue(forKey: id)?.cancel()
+                }
+            }
+        case "importError":
+            onEvent?(.importError(body["message"] as? String ?? "This script could not be imported."))
         case "openSettings":
             onEvent?(.openSettings)
         case "focus":
@@ -225,11 +248,20 @@ public final class ScriptBridge: NSObject, WKScriptMessageHandler, WKNavigationD
     /// Run one model request and hand the answer back to the page.
     @MainActor
     private func answerAI(id: String, tier: String, json wantsJSON: Bool, stream: Bool, instructions: String, turns: [ChatTurn]) {
-        Task { [weak self] in
+        aiTasks[id]?.cancel()
+        aiTasks[id] = Task { [weak self] in
             guard let self else { return }
+            defer { self.aiTasks.removeValue(forKey: id) }
             let result = await self.runAI(id: id, tier: tier, json: wantsJSON, stream: stream, instructions: instructions, turns: turns)
+            guard !Task.isCancelled else { return }
             self.call("window.__screenplay && window.__screenplay.aiResult(\(self.json(id)), \(self.json(result)))")
         }
+    }
+
+    @MainActor
+    public func cancelAllAI() {
+        for (_, task) in aiTasks { task.cancel() }
+        aiTasks.removeAll()
     }
 
     @MainActor
@@ -383,6 +415,7 @@ public struct ScriptWebView: NSViewRepresentable {
     public func makeCoordinator() -> Coordinator { Coordinator() }
 
     public static func dismantleNSView(_ nsView: WKWebView, coordinator: Coordinator) {
+        coordinator.bridge.cancelAllAI()
         coordinator.bridge.closeBoardWindow()
     }
 
@@ -449,11 +482,13 @@ public struct ScriptWebView: NSViewRepresentable {
                     bridge.load(pendingLoad)
                     self.pendingLoad = nil
                 }
+                #if DEBUG
                 if let script = ProcessInfo.processInfo.environment["SCREENWRITER_DEBUG_JS"], !script.isEmpty {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
                         self?.bridge.evaluate(script)
                     }
                 }
+                #endif
             case .changed(let text):
                 suppressReload = true
                 loadedGeneration = ScriptLoad(text: text, format: "screenplay", title: loadedGeneration?.title ?? "")
@@ -467,6 +502,13 @@ public struct ScriptWebView: NSViewRepresentable {
                 break
             case .export(let filename, _, let data):
                 Self.saveExport(filename: filename, data: data)
+            case .importError(let message):
+                let alert = NSAlert()
+                alert.alertStyle = .warning
+                alert.messageText = "Couldn’t import this script"
+                alert.informativeText = message
+                alert.addButton(withTitle: "OK")
+                alert.runModal()
             case .openSettings:
                 onOpenSettings?()
             }

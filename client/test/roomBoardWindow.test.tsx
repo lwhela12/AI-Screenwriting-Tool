@@ -22,6 +22,7 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   mount.remove();
+  delete window.webkit;
   vi.unstubAllGlobals();
 });
 
@@ -69,5 +70,27 @@ describe('the Room with the board in its own window', () => {
     await act(async () => boardButton().click());
     await renderRoom(false, session);
     expect(mount.querySelector<HTMLElement>('.room-proposals')!.hidden).toBe(false);
+  });
+});
+
+describe('Pica account settings from the Room', () => {
+  const accountButton = () => [...mount.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent?.trim() === 'Pica account')!;
+
+  it('keeps the native account entry visible and opens Settings', async () => {
+    const postMessage = vi.fn();
+    window.webkit = { messageHandlers: { host: { postMessage } } };
+    await renderRoom(false, {});
+
+    await act(async () => accountButton().click());
+
+    expect(postMessage).toHaveBeenCalledWith({ type: 'openSettings' });
+  });
+
+  it('explains the browser fallback instead of leaving a dead control', async () => {
+    await renderRoom(false, {});
+
+    await act(async () => accountButton().click());
+
+    expect(mount.querySelector('[role="status"]')?.textContent).toBe('Pica account settings are available in the Pica Mac app.');
   });
 });

@@ -9,11 +9,17 @@ import SwiftUI
 /// so they are not replaced by a published release.
 enum Updates {
     static var isConfigured: Bool {
-        let info = Bundle.main.infoDictionary ?? [:]
+        isConfigured(info: Bundle.main.infoDictionary ?? [:])
+    }
+
+    static func isConfigured(info: [String: Any]) -> Bool {
         guard (info["PicaUpdatesEnabled"] as? String)?.uppercased() == "YES" else { return false }
         let key = (info["SUPublicEDKey"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        let feed = info["SUFeedURL"] as? String ?? ""
-        return !key.isEmpty && !key.hasPrefix("$(") && URL(string: feed)?.scheme == "https"
+        let feed = (info["SUFeedURL"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !key.isEmpty, !key.hasPrefix("$("), let url = URL(string: feed), url.scheme == "https", url.host != nil else {
+            return false
+        }
+        return true
     }
 
     static func makeController() -> SPUStandardUpdaterController {

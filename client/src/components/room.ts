@@ -2,6 +2,7 @@ import { Node as PMNode } from 'prosemirror-model';
 import { scenesOf, insertScene, SceneInfo } from './editor-v2/scenes';
 import type { EditorView } from 'prosemirror-view';
 import { Layout } from './editor-v2/pagination/layout';
+import { addTiming, emptyTiming, formatClock, formatRuntime, timingRange, totalSeconds } from './editor-v2/runtime';
 import { Beat, BeatBoardData, BEAT_COLORS, GAP_COLOR, arrangeBeats, newBeatId, readingOrder } from './beats';
 import { ChatTurn } from '../host';
 import { pdfToText } from '../utils/pdfImport';
@@ -427,9 +428,12 @@ export function roomContext(doc: PMNode, beats: BeatBoardData | null, title: str
   const parts: string[] = [`# ${title || 'Untitled script'}`];
   if (layout) {
     const pages = layout.pages.length;
+    const timing = scenes.reduce((t, s) => addTiming(t, s.timing), emptyTiming());
+    const [low, high] = timingRange(timing, true).map(formatRuntime);
     parts.push(
-      `${pages} ${pages === 1 ? 'page' : 'pages'} as formatted (Courier 12 on US Letter; a page is about a minute of screen time). ` +
-        'The outline gives the page each scene starts on and its length in pages and eighths; in the script, [p. N] marks where page N begins.'
+      `${pages} ${pages === 1 ? 'page' : 'pages'} as formatted (Courier 12 on US Letter), an estimated ${formatRuntime(totalSeconds(timing))} on screen (likely ${low} to ${high}). ` +
+        'The estimate times dialogue by words spoken and action by printed lines, so talky stretches run shorter than their pages and action runs longer; use it over a page a minute when timing matters. ' +
+        'The outline gives the page each scene starts on, its length in pages and eighths, and its estimated screen time; in the script, [p. N] marks where page N begins.'
     );
   }
   if (treatment && treatment.text.trim()) {
@@ -442,7 +446,7 @@ export function roomContext(doc: PMNode, beats: BeatBoardData | null, title: str
       numbered
         .map((s, i) => {
           const bits = [`${i + 1}. ${s.heading || '(untitled scene)'}`];
-          if (layout) bits.push(`(p. ${s.page}${s.eighths ? `, ${lengthLabel(s.eighths)} ${s.eighths === 8 ? 'page' : 'pages'}` : ''})`);
+          if (layout) bits.push(`(p. ${s.page}${s.eighths ? `, ${lengthLabel(s.eighths)} ${s.eighths === 8 ? 'page' : 'pages'}, about ${formatClock(totalSeconds(s.timing))}` : ''})`);
           if (s.structure) bits.unshift(`[${s.structure}]`);
           if (s.synopsis) bits.push(`— ${s.synopsis}`);
           if (s.characters.length) bits.push(`(${s.characters.join(', ')})`);

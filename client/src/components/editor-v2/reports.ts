@@ -2,6 +2,7 @@ import { Node as PMNode } from 'prosemirror-model';
 import { Layout } from './pagination/layout';
 import { scenesOf, SceneInfo } from './scenes';
 import { speakerName } from './continued';
+import { addTiming, countWords, emptyTiming, Timing, totalSeconds } from './runtime';
 
 /**
  * Script reports: who is in which scene, how much everyone says, and the
@@ -37,16 +38,15 @@ export interface ScriptReport {
   dialogueWords: number;
   actionWords: number;
   speeches: number;
+  /** Estimated screen time of the whole script, by part (see runtime.ts). */
+  timing: Timing;
   characters: CharacterStats[];
   scenes: SceneStats[];
   /** Scene ordinals against character names: which characters speak in which scene. */
   matrix: { characters: string[]; rows: { scene: SceneInfo; present: boolean[] }[] };
 }
 
-export function countWords(text: string): number {
-  const t = text.trim();
-  return t ? t.split(/\s+/).length : 0;
-}
+export { countWords };
 
 function headingParts(heading: string): { intExt: string; time: string } {
   const m = /^(INT\.?\/EXT\.?|EXT\.?\/INT\.?|I\/E\.?|INT\.?|EXT\.?|EST\.?)\s*(.*)$/i.exec(heading.trim());
@@ -129,6 +129,7 @@ export function buildReport(doc: PMNode, layout?: Layout): ScriptReport {
     actionWords,
     speeches,
     characters,
+    timing: scenes.reduce((t, s) => addTiming(t, s.timing), emptyTiming()),
     scenes: sceneStats,
     matrix
   };
@@ -148,7 +149,7 @@ export function charactersCSV(report: ScriptReport): string {
 }
 
 export function scenesCSV(report: ScriptReport): string {
-  const rows = [['#', 'Heading', 'Page', 'Length (eighths)', 'Int/Ext', 'Time', 'Cast', 'Dialogue words', 'Action words']];
+  const rows = [['#', 'Heading', 'Page', 'Length (eighths)', 'Int/Ext', 'Time', 'Cast', 'Dialogue words', 'Action words', 'Estimated seconds']];
   report.scenes
     .filter(s => !s.scene.opening)
     .forEach((s, i) => {
@@ -161,7 +162,8 @@ export function scenesCSV(report: ScriptReport): string {
         s.time,
         s.cast.join('; '),
         String(s.dialogueWords),
-        String(s.actionWords)
+        String(s.actionWords),
+        String(Math.round(totalSeconds(s.scene.timing)))
       ]);
     });
   return rows.map(r => r.map(csvCell).join(',')).join('\n') + '\n';

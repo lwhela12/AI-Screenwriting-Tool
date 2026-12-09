@@ -4,6 +4,7 @@ import { EditorView } from 'prosemirror-view';
 import { screenplaySchema } from './schema/screenplaySchema';
 import { Layout, PAGE } from './pagination/layout';
 import { speakerName } from './continued';
+import { SceneTimer, Timing } from './runtime';
 
 /**
  * The scene model: the script seen as a list of scenes, derived from the
@@ -30,6 +31,8 @@ export interface SceneInfo {
   page: number;
   /** Length in eighths of a page (0 when no layout is given). */
   eighths: number;
+  /** Estimated screen time, by part (see runtime.ts). */
+  timing: Timing;
   characters: string[];
   /** First line of action in the scene, for previews. */
   preview: string;
@@ -41,9 +44,11 @@ export function scenesOf(doc: PMNode, layout?: Layout): SceneInfo[] {
   const scenes: SceneInfo[] = [];
   let current: SceneInfo | null = null;
   let rows = 0;
+  let timer = new SceneTimer();
   const finish = () => {
     if (!current) return;
     current.eighths = layout ? Math.round((rows / PAGE.linesPerPage) * 8) : 0;
+    current.timing = timer.timing;
     scenes.push(current);
   };
 
@@ -52,6 +57,7 @@ export function scenesOf(doc: PMNode, layout?: Layout): SceneInfo[] {
     if (node.type.name === 'scene_heading') {
       finish();
       rows = 0;
+      timer = new SceneTimer();
       current = {
         ordinal: scenes.length,
         index,
@@ -64,6 +70,7 @@ export function scenesOf(doc: PMNode, layout?: Layout): SceneInfo[] {
         structure: node.attrs.structure || null,
         page: el ? el.page : 1,
         eighths: 0,
+        timing: timer.timing,
         characters: [],
         preview: '',
         opening: false
@@ -81,6 +88,7 @@ export function scenesOf(doc: PMNode, layout?: Layout): SceneInfo[] {
         structure: null,
         page: el ? el.page : 1,
         eighths: 0,
+        timing: timer.timing,
         characters: [],
         preview: '',
         opening: true
@@ -89,6 +97,7 @@ export function scenesOf(doc: PMNode, layout?: Layout): SceneInfo[] {
     if (!current) return;
     current.to = offset + node.nodeSize;
     if (el) rows += el.lines.length + (el.spacerBefore ? el.spacerRows : 0);
+    timer.add(node, el?.lines.length);
     if (node.type.name === 'character') {
       const name = speakerName(node.textContent);
       if (name && !current.characters.includes(name)) current.characters.push(name);
@@ -172,7 +181,7 @@ export function moveScene(view: EditorView, fromOrdinal: number, toOrdinal: numb
 }
 
 /** Insert a new scene (heading plus an empty action) after scene `afterOrdinal`, at the end when null, or at the very start when negative. */
-export function insertScene(view: EditorView, afterOrdinal: number | null, heading = '', synopsis = ''): void {
+export function insertScene(view: EditorView, afterOrdinal: number | null, heading = '', synopsis = '', focus = true): void {
   const { state } = view;
   const scenes = scenesOf(state.doc);
   // null: the end of the script; a negative ordinal: the very start.
@@ -185,8 +194,8 @@ export function insertScene(view: EditorView, afterOrdinal: number | null, headi
   const action = screenplaySchema.nodes.action.create();
   const tr = state.tr.insert(pos, [headingNode, action]);
   tr.setSelection(TextSelection.create(tr.doc, pos + 1 + headingNode.content.size));
-  view.dispatch(tr.scrollIntoView());
-  view.focus();
+  view.dispatch(focus ? tr.scrollIntoView() : tr);
+  if (focus) view.focus();
 }
 
 /** Put the cursor at the start of a scene and scroll it into view. */

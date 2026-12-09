@@ -50,6 +50,13 @@ function rowTop(row: Row, bodyIndex: number): number {
   return TOP + bodyIndex * PAGE.linePt;
 }
 
+function fontForRun(bold?: boolean, italic?: boolean): string {
+  if (bold && italic) return 'Courier-BoldOblique';
+  if (bold) return 'Courier-Bold';
+  if (italic) return 'Courier-Oblique';
+  return 'Courier';
+}
+
 const PrintedRow: React.FC<{ row: Row; index: number }> = ({ row, index }) => {
   if (row.kind === 'dual') {
     return (
@@ -59,20 +66,65 @@ const PrintedRow: React.FC<{ row: Row; index: number }> = ({ row, index }) => {
       </>
     );
   }
-  if (row.kind === 'blank' || row.text === '') return null;
+  const top = rowTop(row, index);
+  const num = row.sceneNumber;
+  if (row.kind === 'blank' || (row.text === '' && !num)) return null;
   return (
-    <Text
-      style={{
-        position: 'absolute',
-        top: rowTop(row, index),
-        left: rowLeft(row),
-        width: RIGHT_EDGE - LEFT + CHAR_PT * 4,
-        fontFamily: 'Courier',
-        letterSpacing: LETTER_SPACING
-      }}
-    >
-      {row.text}
-    </Text>
+    <>
+      {num ? (
+        <>
+          <Text
+            style={{
+              position: 'absolute',
+              top,
+              left: LEFT - Math.max(36, (num.length + 2) * CHAR_PT),
+              fontFamily: 'Courier',
+              letterSpacing: LETTER_SPACING
+            }}
+          >
+            {num}
+          </Text>
+          <Text
+            style={{
+              position: 'absolute',
+              top,
+              left: RIGHT_EDGE + 2 * CHAR_PT,
+              fontFamily: 'Courier',
+              letterSpacing: LETTER_SPACING
+            }}
+          >
+            {num}
+          </Text>
+        </>
+      ) : null}
+      {row.text !== '' ? (
+        <Text
+          style={{
+            position: 'absolute',
+            top,
+            left: rowLeft(row),
+            width: RIGHT_EDGE - LEFT + CHAR_PT * 4,
+            fontFamily: 'Courier',
+            letterSpacing: LETTER_SPACING
+          }}
+        >
+          {row.runs
+            ? row.runs.map((run, i) => (
+                <Text
+                  key={i}
+                  style={{
+                    fontFamily: fontForRun(run.bold, run.italic),
+                    letterSpacing: LETTER_SPACING,
+                    ...(run.underline ? { textDecoration: 'underline' } : {})
+                  }}
+                >
+                  {run.text}
+                </Text>
+              ))
+            : row.text}
+        </Text>
+      ) : null}
+    </>
   );
 };
 

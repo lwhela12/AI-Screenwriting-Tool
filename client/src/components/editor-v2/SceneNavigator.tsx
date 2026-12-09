@@ -2,6 +2,7 @@ import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from '
 import { EditorState } from 'prosemirror-state';
 import { EditorView } from 'prosemirror-view';
 import { pageViewKey } from './plugins/pageView';
+import { formatClock, timingRange, totalSeconds } from './runtime';
 import { scenesOf, sceneAt, jumpToScene, moveScene, insertScene, SceneInfo } from './scenes';
 
 interface SceneNavigatorProps {
@@ -68,9 +69,10 @@ const SceneRow = memo(function SceneRow({ scene, number, current, dragging, drop
         {scene.color && <span className="scene-color-dot" style={{ background: scene.color }} />}
         {scene.opening ? 'Before the first scene' : scene.heading || '(untitled scene)'}
       </span>
-      <span className="scene-page">
+      <span className="scene-page" title={`Estimated screen time ${formatClock(totalSeconds(scene.timing))} (likely ${timingRange(scene.timing).map(formatClock).join('–')})`}>
         p{scene.page}
         {scene.eighths ? ` · ${lengthLabel(scene.eighths)}` : ''}
+        {totalSeconds(scene.timing) > 0 ? ` · ${formatClock(totalSeconds(scene.timing))}` : ''}
       </span>
       {(scene.synopsis || scene.preview) && <span className="scene-preview">{scene.synopsis || scene.preview}</span>}
     </div>

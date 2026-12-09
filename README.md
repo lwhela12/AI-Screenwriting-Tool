@@ -92,6 +92,36 @@ Settings (⌘,) holds the Gemini key and model: paste a key from Google AI Studi
 
 ## Quick Start
 
+### Pica Plus and Pica Pro
+
+The planned hosted setup uses Cloud Run for the API, Supabase for PostgreSQL and email-code sign-in, Resend for authentication emails through Supabase custom SMTP, Stripe for subscriptions, and Gemini for AI.
+
+The optional managed AI service lives in [`service/`](service/README.md). It provides
+email-code accounts, Stripe checkout and subscription management, and a metered
+Gemini proxy. Google credentials stay on the server. The Mac app keeps each Pica
+session in Keychain and offers a separate choice between a Pica subscription and
+the writer's own Gemini key; it never silently changes billing sources.
+
+This integration requires configured email delivery, database, billing, and Gemini
+credentials before it can serve customers. Local checks use fixtures, not real
+payments or manuscripts. A release without `PICA_SERVICE_URL` keeps the existing
+bring-your-own-key experience. See [AI service setup](service/README.md) and
+[Mac release configuration](mac/RELEASING.md#connecting-the-ai-service).
+
+Pica Plus and Pica Pro offer the same smart features with different usage
+allowances. The intended offers are Plus at $10 per 30 days with 4,000 credits,
+and Pro at $20 per 30 days with 10,000 credits. A verified new account receives a
+card-free, 30-day trial with 1,000 credits. One-time credit packs are separate
+from the subscription allowance. These offers require the corresponding backend
+and Stripe configuration; the currently deployed test service is recorded in
+[`service/DEPLOYMENT_STATUS.md`](service/DEPLOYMENT_STATUS.md).
+
+Subscription expiry does not restrict local writing, saving, exporting, or
+on-device features. Sending a document through Pica's service requires separate
+consent from sending it directly to Google with a personal key.
+
+### Development commands
+
 ```bash
 npm run install:all      # root + client dependencies
 npm run dev              # the editor in a browser at http://localhost:3000 (scripts kept in browser storage)

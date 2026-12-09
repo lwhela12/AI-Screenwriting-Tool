@@ -138,7 +138,7 @@ describe('pages and format', () => {
     const { layout } = layoutFromDoc(doc);
     const context = roomContext(doc, null, 'Rain', null, layout);
     expect(context).toContain('1 page as formatted');
-    expect(context).toContain('1. INT. A - DAY (p. 1, 1/8 pages) (MAE)');
+    expect(context).toContain('1. INT. A - DAY (p. 1, 1/8 pages, about 0:06) (MAE)');
     expect(context).toContain('SCENE 1 — INT. A - DAY\n[p. 1]\nMae waits.\nMAE: Still here.');
     expect(roomContext(doc, null, 'Rain')).not.toContain('[p. 1]');
   });

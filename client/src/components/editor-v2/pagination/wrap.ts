@@ -21,6 +21,46 @@ export interface WrappedLine {
   end: number;
 }
 
+export interface StyledRun {
+  text: string;
+  bold?: boolean;
+  italic?: boolean;
+  underline?: boolean;
+}
+
+/** Slice styled runs to character range `[from, to)` and merge adjacent runs with identical marks. */
+export function sliceRuns(runs: StyledRun[], from: number, to: number): StyledRun[] {
+  if (to <= from) return [];
+  const out: StyledRun[] = [];
+  let pos = 0;
+  for (const run of runs) {
+    const end = pos + run.text.length;
+    if (end > from && pos < to) {
+      const text = run.text.slice(Math.max(0, from - pos), Math.min(run.text.length, to - pos));
+      if (text) {
+        const prev = out[out.length - 1];
+        if (
+          prev &&
+          !!prev.bold === !!run.bold &&
+          !!prev.italic === !!run.italic &&
+          !!prev.underline === !!run.underline
+        ) {
+          prev.text += text;
+        } else {
+          const next: StyledRun = { text };
+          if (run.bold) next.bold = true;
+          if (run.italic) next.italic = true;
+          if (run.underline) next.underline = true;
+          out.push(next);
+        }
+      }
+    }
+    pos = end;
+    if (pos >= to) break;
+  }
+  return out;
+}
+
 function isSpace(ch: string): boolean {
   return ch === ' ' || ch === '\t';
 }

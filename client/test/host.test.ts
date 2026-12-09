@@ -1,8 +1,10 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { b, outline } from './helpers';
-import { documentFromText, serializeDocument, contentToDoc, installHostApi } from '../src/host';
+import { documentFromText, serializeDocument, contentToDoc, installHostApi, openHostSettings, requestAI, resolveAI, chunkAI } from '../src/host';
 import { docToFDX, parseFDX } from '../src/utils/fdx';
 import { docToContent } from '../src/components/editor-v2/docConverter';
+import * as pdfImportModule from '../src/utils/pdfImport';
+import { emptyDoc } from '../src/components/editor-v2/schema/screenplaySchema';
 
 describe('host document format', () => {
   it('round-trips title page, script and beats through the app file format', () => {
@@ -80,5 +82,82 @@ describe('native import handoff', () => {
     const { postMessage } = install();
     window.__screenplay!.load('', 'screenplay');
     expect(JSON.parse(postMessage.mock.calls[0][0].text).format).toBe('screenplay');
+  });
+
+  it('surfaces importError to the native host when PDF import fails or contains no text', async () => {
+    const { postMessage, bindings } = install();
+    const spy = vi.spyOn(pdfImportModule, 'importPdf').mockRejectedValueOnce(new Error('Corrupt PDF stream'));
+    window.__screenplay!.load(btoa('bad'), 'pdf');
+    await vi.waitFor(() => {
+      expect(postMessage).toHaveBeenCalledWith({ type: 'importError', message: 'Corrupt PDF stream' });
+    });
+    expect(bindings.loadDocument).not.toHaveBeenCalled();
+
+    postMessage.mockClear();
+    spy.mockResolvedValueOnce({ doc: emptyDoc() });
+    window.__screenplay!.load(btoa('scan'), 'pdf');
+    await vi.waitFor(() => {
+      expect(postMessage).toHaveBeenCalledWith(expect.objectContaining({ type: 'importError' }));
+    });
+    expect(bindings.loadDocument).not.toHaveBeenCalled();
+    spy.mockRestore();
+  });
+});
+
+describe('AI cancellation bridge', () => {
+  afterEach(() => { delete window.webkit; });
+
+  it('rejects immediately without contacting the host when signal is already aborted', async () => {
+    const postMessage = vi.fn();
+    window.webkit = { messageHandlers: { host: { postMessage } } };
+    const controller = new AbortController();
+    controller.abort();
+    await expect(requestAI('sys', 'prompt', { signal: controller.signal })).rejects.toMatchObject({
+      name: 'AbortError',
+      message: 'Cancelled.'
+    });
+    expect(postMessage).not.toHaveBeenCalled();
+  });
+
+  it('posts cancelAI and ignores late chunks or answers when aborted in flight', async () => {
+    const postMessage = vi.fn();
+    window.webkit = { messageHandlers: { host: { postMessage } } };
+    const controller = new AbortController();
+    const chunks: string[] = [];
+    const pending = requestAI('sys', 'prompt', {
+      tier: 'cloud',
+      signal: controller.signal,
+      onChunk: (_delta, full) => chunks.push(full)
+    });
+    const aiMsg = postMessage.mock.calls[0][0];
+    expect(aiMsg.type).toBe('ai');
+    chunkAI(aiMsg.id, 'partial');
+    expect(chunks).toEqual(['partial']);
+
+    controller.abort();
+    await expect(pending).rejects.toMatchObject({ name: 'AbortError', message: 'Cancelled.' });
+    expect(postMessage).toHaveBeenCalledWith({ type: 'cancelAI', id: aiMsg.id });
+
+    chunkAI(aiMsg.id, ' more');
+    resolveAI(aiMsg.id, { ok: true, text: 'complete' });
+    expect(chunks).toEqual(['partial']);
+  });
+});
+
+describe('native settings handoff', () => {
+  afterEach(() => { delete window.webkit; });
+
+  it('opens Settings through the native bridge', () => {
+    const postMessage = vi.fn();
+    window.webkit = { messageHandlers: { host: { postMessage } } };
+
+    expect(openHostSettings()).toBe(true);
+    expect(postMessage).toHaveBeenCalledWith({ type: 'openSettings' });
+  });
+
+  it('reports that Settings are unavailable in the browser build', () => {
+    delete window.webkit;
+
+    expect(openHostSettings()).toBe(false);
   });
 });

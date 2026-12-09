@@ -12,6 +12,7 @@ import { activeDraftName } from '../drafts';
 function notify(message: string, kind: 'info' | 'success' | 'error'): () => void {
   const el = document.createElement('div');
   el.className = `export-notification export-notification-${kind}`;
+  el.setAttribute('role', kind === 'error' ? 'alert' : 'status');
   el.textContent = message;
   document.body.appendChild(el);
   return () => {
