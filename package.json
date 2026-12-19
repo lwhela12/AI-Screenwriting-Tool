@@ -15,7 +15,9 @@
     "app:release:prepare": "bash mac/release-app.sh --prepare",
     "service:dev": "npm --prefix service run dev",
     "service:build": "npm --prefix service run build",
-    "service:test": "npm --prefix service test"
+    "service:test": "npm --prefix service test",
+    "site:build": "client/node_modules/.bin/tsc -p site",
+    "site:dev": "npm run site:build && client/node_modules/.bin/vite docs --port 4173"
   },
   "devDependencies": {
     "concurrently": "^8.2.0"
