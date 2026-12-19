@@ -8,10 +8,10 @@
   <meta name="theme-color" content="#040e1d">
   <meta property="og:title" content="Pica — Screenwriting for Mac">
   <meta property="og:description" content="Take a screenplay from first beat to final draft on your Mac.">
-  <meta property="og:image" content="https://lwhela12.github.io/AI-Screenwriting-Tool/images/coast.webp">
+  <meta property="og:image" content="https://lwhela12.github.io/AI-Screenwriting-Tool/images/desk.webp">
   <link rel="icon" href="pica-icon.png">
   <link rel="apple-touch-icon" href="pica-icon.png">
-  <link rel="preload" href="images/coast.webp" as="image">
+  <link rel="preload" href="images/desk.webp" as="image">
   <link rel="preload" href="fonts/garamond.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="fonts/garamond-italic.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="site.css">
@@ -24,8 +24,6 @@
     </symbol>
     <symbol id="spark" viewBox="0 0 24 24"><path stroke="none" fill="currentColor" d="M12 0C13.4 9 14 10 24 12 14 14 13.4 15 12 24 10.6 15 10 14 0 12 10 10 10.6 9 12 0Z"/></symbol>
     <symbol id="download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></symbol>
-    <symbol id="play" viewBox="0 0 24 24"><path stroke="none" fill="currentColor" d="M7 4.9Q7 3.5 8.3 4.3L20 11.2Q21.3 12 20 12.8L8.3 19.7Q7 20.5 7 19.1Z"/></symbol>
-    <symbol id="pause" viewBox="0 0 24 24"><path stroke-width="4" d="M8 5v14m8-14v14"/></symbol>
     <symbol id="arrow" viewBox="0 0 24 24"><path d="M3 12h18m-7-7 7 7-7 7"/></symbol>
     <symbol id="external" viewBox="0 0 24 24"><path d="m5 19 14-14M6 5h13v13"/></symbol>
     <symbol id="close" viewBox="0 0 24 24"><path d="m5 5 14 14M19 5 5 19"/></symbol>
@@ -33,7 +31,7 @@
   <a class="skip" href="#features">Skip to features</a>
   <main>
     <section class="hero" id="top" aria-labelledby="headline">
-      <div class="art" aria-hidden="true"><div class="sky"></div><div class="beacon"></div></div>
+
       <header>
         <a class="logo" href="#top" aria-label="Pica home">PICA<span>.</span></a>
         <button id="menu" aria-expanded="false" aria-controls="nav" aria-label="Menu"><span></span><span></span></button>
@@ -43,20 +41,31 @@
           <a href="#faq">FAQ</a>
           <a href="quick-start.html">Quick Start <svg aria-hidden="true"><use href="#external"/></svg></a>
         </nav>
-        <a class="top-download" href="https://github.com/lwhela12/AI-Screenwriting-Tool/releases/latest/download/Pica.dmg"><svg aria-hidden="true"><use href="#download"/></svg>Download</a>
+        <a class="top-download" href="https://github.com/lwhela12/AI-Screenwriting-Tool/releases/latest/download/Pica.dmg"><svg aria-hidden="true"><use href="#apple"/></svg>Download<span> for Mac</span></a>
       </header>
       <div class="hero-copy">
-        <div class="eyebrow"><svg aria-hidden="true"><use href="#spark"/></svg>Screenwriting for Mac</div>
-        <h1 id="headline">Write the movie<br><em>in your head.</em></h1>
-        <p>Pica turns your beats into scenes, formats your screenplay as you type, and keeps every draft in one place.</p>
-        <div class="actions">
-          <a class="primary" href="https://github.com/lwhela12/AI-Screenwriting-Tool/releases/latest/download/Pica.dmg"><svg aria-hidden="true"><use href="#apple"/></svg>Download for Mac</a>
-          <button class="tour-button" id="start"><span class="circle"><svg aria-hidden="true"><use href="#play"/></svg></span>Take the tour</button>
+        <div class="eyebrow">Screenwriting for Mac</div>
+        <h1 id="headline">Write the movie <em>in your head.</em></h1>
+        <button class="primary" id="start">Take the tour <svg aria-hidden="true"><use href="#arrow"/></svg></button>
+      </div>
+      <div class="panorama" aria-label="Explore the writing desk" role="group">
+        <div class="desk">
+          <div class="sky" aria-hidden="true"></div>
+          <div class="beacon" aria-hidden="true"></div>
+          <div class="lamplight" aria-hidden="true"></div>
+          <a class="spot lighthouse" href="#room"><span>Writers’ Room</span></a>
+          <button class="spot cards" data-tour="beats"><span>Beat Board</span></button>
+          <button class="spot machine" data-tour="editor"><span>Script Editor</span></button>
+          <button class="spot pages" data-tour="export"><span>Drafts &amp; Export</span></button>
         </div>
-        <p class="note">Free beta <b>·</b> macOS 15 or later</p>
+      </div>
+      <div class="pan-controls" aria-label="Pan the writing desk" role="group">
+        <button id="pan-left" aria-label="Look left"><svg aria-hidden="true"><use href="#arrow"/></svg></button>
+        <button id="pan-right" aria-label="Look right"><svg aria-hidden="true"><use href="#arrow"/></svg></button>
       </div>
       <div class="hero-base">
-        <a class="explore" href="#features"><svg aria-hidden="true"><use href="#arrow"/></svg>Scroll to explore</a>
+        <a class="explore" href="#features"><svg aria-hidden="true"><use href="#arrow"/></svg>Explore Pica</a>
+        <p class="access">Free editor <b>·</b> Pica AI is invite-only <a href="#invite">Request an invite <svg aria-hidden="true"><use href="#arrow"/></svg></a></p>
         <button id="sound" aria-pressed="false" aria-label="Ambient sound"><span class="waves" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><span id="sound-state">Sound off</span></button>
         <audio loop preload="none" src="tideline.mp3"></audio>
       </div>
@@ -102,12 +111,13 @@
       <div class="room-copy">
         <div class="eyebrow"><svg aria-hidden="true"><use href="#spark"/></svg>Writers’ Room</div>
         <h2 id="room-title">Talk it through.<br><em>Write it yourself.</em></h2>
-        <p>Invite an AI story partner to read your script, outline, and beats. Ask it to test a plot twist or turn a treatment into scene cards. You choose what to keep and write every line of action and dialogue.</p>
+        <p>Pica’s AI Writers’ Room reads your script, outline, and beats. Ask it to test a plot twist or turn a treatment into scene cards. You choose what to keep and write every line of action and dialogue.</p>
         <div class="exchange">
           <div class="example-label">Sample conversation</div>
           <blockquote>“Why would June cross the water in a storm?”</blockquote>
           <p>“What if the signal spells a name only June knows? Who would she risk the crossing for?”</p>
         </div>
+        <p class="room-access">Pica’s hosted AI is invite-only. <a href="#invite">Request an invite</a></p>
         <a href="#privacy">How cloud features work <svg aria-hidden="true"><use href="#arrow"/></svg></a>
       </div>
     </section>
@@ -118,7 +128,8 @@
         <a href="quick-start.html">Read the Quick Start guide <svg aria-hidden="true"><use href="#arrow"/></svg></a>
       </div>
       <div class="questions">
-        <details><summary>Is Pica free?</summary><p>Yes. You can write, plan, save, and export locally without an account or subscription. The optional cloud features use credits. Invited beta testers get 10,000 credits every 30 days.</p></details>
+        <details><summary>What’s included in the free download?</summary><p>The editor, Beat Board, outline, reports, drafts, and exports work without signing in. Downloading Pica doesn’t give you access to Pica’s hosted AI.</p></details>
+        <details><summary>Do I need an invitation to use AI?</summary><p>Yes for Pica’s hosted Writers’ Room and Continuity Report. <a href="#invite">Request an invite</a> with the email you’ll use in Pica. Once approved, sign in with that address in Settings.</p><p>You can also use your own Gemini API key for these features without an invite. On supported Macs with Apple Intelligence, scene summaries run on your Mac.</p></details>
         <details><summary>Can I bring a Final Draft script?</summary><p>Open your .fdx file in Pica and save a new .pica workspace. Your original stays untouched. You can export back to Final Draft or work with Fountain, PDF, and plain text.</p></details>
         <details id="privacy"><summary>Where does my script go?</summary><p>Your workspace is a file on your Mac. Writing, saving, and exporting work offline. If you opt in and use the cloud Writers’ Room or Continuity Report, Pica sends the script and relevant story context to the AI provider for that request.</p></details>
         <details><summary>Can I try another ending?</summary><p>Choose Create New Draft to make a separate copy inside your workspace. Each draft keeps its own screenplay, beat board, outline, and Writers’ Room history. Switch back whenever you want.</p></details>
@@ -128,7 +139,14 @@
     <section class="closing" aria-label="Get Pica">
       <img src="pica-icon.png" alt="" width="86" height="86" loading="lazy">
       <h2>Start with <em>one scene.</em></h2>
+      <p>Free for macOS 15 or later. No account required to write.</p>
       <a class="primary" href="https://github.com/lwhela12/AI-Screenwriting-Tool/releases/latest/download/Pica.dmg"><svg aria-hidden="true"><use href="#apple"/></svg>Download for Mac</a>
+      <div id="invite">
+        <h3>Pica AI is <em>invite-only.</em></h3>
+        <p>To request access to Pica’s hosted Writers’ Room and Continuity Report, email us from the address you’ll use in Pica. We review requests before granting access.</p>
+        <a class="request" href="mailto:savedyouaseatstudios@gmail.com?subject=Pica%20AI%20invite%20request&amp;body=Please%20add%20this%20email%20address%20to%20the%20Pica%20AI%20beta%20list.%20Thank%20you!">Request an invite by email <svg aria-hidden="true"><use href="#external"/></svg></a>
+        <p class="inbox">savedyouaseatstudios@gmail.com</p>
+      </div>
     </section>
   </main>
   <footer>
@@ -140,12 +158,10 @@
   <dialog id="tour" aria-labelledby="scene-title">
     <div class="controls">
       <span id="counter"></span>
-      <button id="back" aria-label="Previous feature"><svg aria-hidden="true"><use href="#arrow"/></svg></button>
-      <button id="playback" aria-label="Play tour"><svg aria-hidden="true"><use href="#play"/></svg></button>
-      <button id="next" aria-label="Next feature"><svg aria-hidden="true"><use href="#arrow"/></svg></button>
-      <button id="exit" aria-label="Close tour" autofocus><svg aria-hidden="true"><use href="#close"/></svg></button>
+      <button id="back"><svg aria-hidden="true"><use href="#arrow"/></svg>Back</button>
+      <button id="next" autofocus><span>Next</span><svg aria-hidden="true"><use href="#arrow"/></svg></button>
+      <button id="exit" aria-label="Close tour"><svg aria-hidden="true"><use href="#close"/></svg></button>
     </div>
-    <div class="track"><div></div></div>
     <a id="full" aria-label="Open full-size preview in a new tab" target="_blank" rel="noopener" title="Open full size in a new tab"><img alt=""></a>
     <div class="caption" aria-live="polite"><h3 id="scene-title"></h3><p></p></div>
   </dialog>
