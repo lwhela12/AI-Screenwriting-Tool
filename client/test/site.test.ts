@@ -13,13 +13,15 @@ describe('Pica site', () => {
       vi.fn(() => ({ matches: false })),
     )
     document.body.innerHTML = new DOMParser().parseFromString(html, 'text/html').body.innerHTML
-    const tour = get<HTMLDialogElement>('#tour')
-    tour.showModal = () => {
-      tour.open = true
-    }
-    tour.close = () => {
-      tour.open = false
-      tour.dispatchEvent(new Event('close'))
+    for (const id of ['#tour', '#studio']) {
+      const dialog = get<HTMLDialogElement>(id)
+      dialog.showModal = () => {
+        dialog.open = true
+      }
+      dialog.close = () => {
+        dialog.open = false
+        dialog.dispatchEvent(new Event('close'))
+      }
     }
     await import('../../site/site')
   })
@@ -93,5 +95,14 @@ describe('Pica site', () => {
   it('opens the cloud sharing answer directly', () => {
     get('a[href="#privacy"]').click()
     expect(get<HTMLDetailsElement>('#privacy').open).toBe(true)
+  })
+
+  it('keeps a single H1, wires Studio analytics, and switches scene sluglines', () => {
+    const doc = new DOMParser().parseFromString(html, 'text/html')
+    expect(doc.querySelectorAll('h1')).toHaveLength(1)
+    expect(doc.querySelector('script[data-syas-site="pica-site"]')).not.toBeNull()
+    expect(get('#sound').getAttribute('aria-label')).toBeNull()
+    get('#next-frame').click()
+    expect(get('#slugline').textContent).toBe('EXT. ROCKY SHORE - NIGHT')
   })
 })

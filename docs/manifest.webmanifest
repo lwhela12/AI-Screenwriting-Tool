@@ -1,0 +1,15 @@
+{
+  "name": "Pica — Screenwriting for Mac",
+  "short_name": "Pica",
+  "start_url": "/",
+  "display": "browser",
+  "background_color": "#f6e6cc",
+  "theme_color": "#f6e6cc",
+  "icons": [
+    {
+      "src": "/pica-icon.png",
+      "sizes": "256x256",
+      "type": "image/png"
+    }
+  ]
+}
