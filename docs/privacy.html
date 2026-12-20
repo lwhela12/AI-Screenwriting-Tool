@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Pica — Privacy</title>
+  <meta name="description" content="How Pica handles your screenplay files, optional cloud AI features, and website activity." />
+  <meta name="theme-color" content="#f2ede0" />
+  <link rel="canonical" href="https://writewithpica.com/privacy.html" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" type="image/png" href="pica-icon.png" />
+  <link rel="apple-touch-icon" href="pica-icon.png" />
+  <script defer src="/site-count-v1.js" data-syas-site="pica-site"></script>
+  <style>
+    :root {
+      --paper: #fbfaf5;
+      --cream: #f2ede0;
+      --ink: #292621;
+      --muted: #5d584e;
+      --line: rgba(41, 38, 33, 0.14);
+      --accent: #9e3017;
+      --mono: "Courier Prime", "Courier New", Courier, ui-monospace, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    a { color: var(--accent); text-underline-offset: 3px; }
+    html { background: var(--cream); color: var(--ink); font-family: var(--sans); -webkit-font-smoothing: antialiased; }
+    body { margin: 0; padding: calc(40px + env(safe-area-inset-top)) 20px calc(72px + env(safe-area-inset-bottom)); line-height: 1.65; font-size: 15px; }
+    .sheet { max-width: 760px; margin: 0 auto; background: var(--paper); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 18px 48px rgba(41, 38, 33, 0.08); overflow: hidden; }
+    header { background: var(--cream); border-bottom: 1px solid var(--line); padding: 36px 48px 32px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; }
+    header a { display: inline-flex; align-items: center; min-height: 44px; }
+    .brand { display: inline-flex; align-items: center; min-height: 44px; text-decoration: none; color: var(--ink); font-family: var(--mono); font-weight: 700; font-size: 28px; letter-spacing: -0.04em; }
+    .brand span { color: var(--accent); }
+    .eyebrow { font-family: var(--mono); font-size: 12px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); margin: 0 0 8px; }
+    main { padding: 36px 48px 44px; }
+    h1 { font-family: var(--mono); font-size: 28px; margin: 0 0 10px; line-height: 1.25; }
+    h2 { font-family: var(--mono); font-size: 16px; letter-spacing: 0.02em; margin: 28px 0 8px; }
+    p { margin: 0 0 14px; color: var(--ink); }
+    .updated { color: var(--muted); font-size: 13.5px; margin-bottom: 24px; }
+    footer { border-top: 1px solid var(--line); background: var(--cream); padding: 16px 48px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; font-size: 13px; color: var(--muted); }
+    footer a { color: var(--ink); display: inline-flex; align-items: center; min-height: 44px; }
+    .footer-links { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }
+    @media (max-width: 680px) {
+      body { padding: calc(16px + env(safe-area-inset-top)) 12px calc(48px + env(safe-area-inset-bottom)); }
+      header, main, footer { padding-inline: 22px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="sheet">
+    <header>
+      <a class="brand" href="/" aria-label="Pica home">PICA<span>.</span></a>
+      <a href="quick-start.html">Quick Start</a>
+    </header>
+    <main>
+      <p class="eyebrow">Privacy</p>
+      <h1>How Pica handles your data</h1>
+      <p class="updated">Updated December 20, 2026</p>
+
+      <h2>Your scripts on your Mac</h2>
+      <p>Pica stores your workspace as a local <code>.pica</code> file on your Mac. Writing, outlining, beat board work, saving, exporting, and on-device Apple Intelligence scene summaries work offline without an account.</p>
+      <p>If you opt in to the hosted Writers’ Room or Continuity Report (or connect your own Gemini API key), Pica sends the script and relevant story context to the AI provider only for that request. Pica does not store your screenplay text on its servers.</p>
+
+      <h2>Site activity</h2>
+      <p>Saved You a Seat Studios counts page views, broad traffic sources and clicks for this site. To estimate visitors, your browser stores only the last day you visited this site. This counter uses no advertising cookies or persistent visitor ID. It does not collect form answers, names, full URLs or search terms. Global Privacy Control and Do Not Track turn it off.</p>
+      <p>When available, Google Analytics uses cookies only if you choose Allow under Analytics. Google receives device information, public page views, broad traffic sources and clicks. We exclude form answers and private pages. Your browser remembers your choice for six months. Select Analytics to change it at any time. Global Privacy Control and Do Not Track keep it off.</p>
+      <div data-analytics-slot></div>
+
+      <h2>Hosting &amp; contact</h2>
+      <p>This website is hosted on Vercel by <a href="https://savedyouaseatstudios.com/">Saved You a Seat Studios</a>. For privacy questions or Pica AI invite requests, email <a href="mailto:savedyouaseatstudios@gmail.com">savedyouaseatstudios@gmail.com</a>.</p>
+    </main>
+    <footer>
+      <span><a href="/">Pica</a> · Screenwriting for Mac</span>
+      <span class="footer-links">
+        <a href="https://savedyouaseatstudios.com/">Saved You a Seat Studios</a>
+        <a href="quick-start.html">Quick Start</a>
+        <a href="https://github.com/lwhela12/AI-Screenwriting-Tool">GitHub</a>
+      </span>
+    </footer>
+  </div>
+</body>
+</html>

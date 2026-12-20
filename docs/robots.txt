@@ -1,0 +1,5 @@
+User-agent: *
+Allow: /
+Disallow: /site-measure.html
+
+Sitemap: https://writewithpica.com/sitemap.xml

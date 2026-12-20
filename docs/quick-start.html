@@ -2,10 +2,15 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>Pica — Beta Quick Start Guide</title>
   <meta name="description" content="Quick start guide for Pica macOS beta testers." />
+  <meta name="theme-color" content="#f2ede0" />
+  <link rel="canonical" href="https://writewithpica.com/quick-start.html" />
+  <link rel="manifest" href="manifest.webmanifest" />
   <link rel="icon" type="image/png" href="pica-icon.png" />
+  <link rel="apple-touch-icon" href="pica-icon.png" />
+  <script defer src="/site-count-v1.js" data-syas-site="pica-site"></script>
   <style>
     :root {
       --paper: #fbfaf5;
@@ -13,13 +18,14 @@
       --ink: #292621;
       --muted: #6e695e;
       --line: rgba(41, 38, 33, 0.12);
-      --accent: #2f5bea;
-      --accent-soft: #e6ecfd;
+      --accent: #9e3017;
+      --accent-soft: #f9e3cf;
       --mono: "Courier Prime", "Courier New", Courier, ui-monospace, monospace;
       --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
     }
 
     * { box-sizing: border-box; }
+    a { color: var(--accent); text-underline-offset: 3px; }
 
     html {
       background: var(--cream);
@@ -30,7 +36,7 @@
 
     body {
       margin: 0;
-      padding: 40px 20px 72px;
+      padding: calc(40px + env(safe-area-inset-top)) 20px calc(72px + env(safe-area-inset-bottom));
       line-height: 1.6;
       font-size: 15px;
     }
@@ -284,16 +290,29 @@
     footer {
       border-top: 1px solid var(--line);
       background: var(--cream);
-      padding: 20px 48px;
+      padding: 16px 48px;
       display: flex;
       flex-wrap: wrap;
+      align-items: center;
       justify-content: space-between;
-      gap: 12px;
-      font-size: 12.5px;
+      gap: 12px 20px;
+      font-size: 13px;
       color: var(--muted);
     }
 
-    footer a { color: var(--ink); text-underline-offset: 2px; }
+    footer a {
+      color: var(--ink);
+      text-underline-offset: 2px;
+      display: inline-flex;
+      align-items: center;
+      min-height: 44px;
+    }
+    .footer-links {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 16px;
+    }
 
     @media (max-width: 680px) {
       body { padding: 16px 12px 48px; }
@@ -308,6 +327,12 @@
       .cta-row { justify-content: center; }
       main { padding: 28px 22px 36px; }
       .grid-2 { grid-template-columns: 1fr; }
+      .card-head { flex-wrap: wrap; }
+      table, tbody, tr, td { display: block; }
+      thead { position: absolute; clip-path: inset(50%); }
+      td:first-child { width: auto; padding-bottom: 0; border-bottom: none; }
+      .steps li { grid-template-columns: 28px minmax(0, 1fr); }
+      main { overflow-wrap: anywhere; }
       footer { padding: 18px 22px; }
     }
 
@@ -320,15 +345,15 @@
   </style>
 </head>
 <body>
-  <article class="sheet">
+  <div class="sheet">
     <header class="hero">
-      <img class="hero-wordmark" src="pica-wordmark.png" alt="Pica" />
+      <a href="/" aria-label="Pica home"><img class="hero-wordmark" src="pica-wordmark.png" alt="Pica" /></a>
       <div>
         <p class="eyebrow">macOS Beta · Quick Start Guide</p>
         <h1>Start writing on your Mac.</h1>
         <p>
           Write, outline, and export for free without signing in.
-          Pica’s hosted AI is invite-only. <a href="./#invite">Request an invite</a>
+          Pica’s hosted AI is invite-only. <a href="/#invite">Request an invite</a>
           to use the hosted Writers’ Room and Continuity Report.
         </p>
         <div class="cta-row">
@@ -407,12 +432,12 @@
               <h3>Reports</h3>
               <kbd>⌥⌘5</kbd>
             </div>
-            <p>Live character, scene, dialogue, cast-matrix, runtime estimate, and AI continuity reports — all exportable to CSV.</p>
+            <p>Check dialogue, cast, running time, and continuity. Download character and scene reports as CSV files.</p>
           </div>
 
           <div class="card featured">
             <div class="card-head">
-              <h3>Writers' Room <span class="pill">Claude Opus 5.5</span></h3>
+              <h3>Writers' Room <span class="pill">Optional AI</span></h3>
               <kbd>⌥⌘4</kbd>
             </div>
             <p>
@@ -487,13 +512,14 @@
     </main>
 
     <footer>
-      <span><a href="./">Pica</a> · Open-source screenwriting for macOS</span>
-      <span>
+      <span><a href="/">Pica</a> · Open-source screenwriting for macOS</span>
+      <span class="footer-links">
+        <a href="https://savedyouaseatstudios.com/">Saved You a Seat Studios</a>
+        <a href="privacy.html">Privacy</a>
         <a href="https://github.com/lwhela12/AI-Screenwriting-Tool/releases/latest">Latest Release</a>
-        &nbsp;·&nbsp;
         <a href="https://github.com/lwhela12/AI-Screenwriting-Tool">GitHub</a>
       </span>
     </footer>
-  </article>
+  </div>
 </body>
 </html>
