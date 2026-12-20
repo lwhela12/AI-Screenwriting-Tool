@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import html from '../../docs/index.html?raw'
 
+// Run the Finder-compatible classic script through Vite's test loader, not as a TS module.
+const loadSite = import.meta.glob('../../site/site.ts')['../../site/site.ts']
+
 const get = <T extends HTMLElement = HTMLElement>(selector: string) =>
   document.querySelector<T>(selector)!
 
@@ -23,7 +26,7 @@ describe('Pica site', () => {
         dialog.dispatchEvent(new Event('close'))
       }
     }
-    await import('../../site/site')
+    await loadSite()
   })
 
   afterEach(() => {
